@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TableColumn } from '~/types/admin'
 import type { ReturnRequest } from '~/types/returns'
-import { disputePhoto, listDisputes, resolveDispute } from '~/services/admin/returnsApi'
+import { disputePhoto, getDispute, listDisputes, resolveDispute } from '~/services/admin/returnsApi'
 
 /**
  * HelaMart head office: returns customers asked HelaMart to review (rejected, or not answered by the store).
@@ -33,6 +33,16 @@ async function load() {
   }
 }
 onMounted(load)
+// Opened from a notification (?id=…): show that review.
+const route = useRoute()
+watch(() => route.query.id, async (id) => {
+  if (typeof id !== 'string' || !id) return
+  try {
+    selected.value = list.value.find((r) => r.id === id) ?? (await auth.call((t) => getDispute(t, id)))
+  } catch (e) {
+    notify.error(e)
+  }
+}, { immediate: true })
 watch(status, load)
 watch(() => selected.value?.id, () => (note.value = ''))
 

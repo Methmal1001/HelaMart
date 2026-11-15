@@ -31,12 +31,23 @@ async function load(quiet = false) {
     if (w) officers.value = w.officers
     if (!v.me.stageIds.length) scope.value = 'all'
     if (selectedId.value && !v.orders.some((o) => o.id === selectedId.value)) selectedId.value = null
+    openLinked()
   } catch (e) {
     if (!quiet) notify.error(e)
   } finally {
     loading.value = false
   }
 }
+
+// Opened from a notification (?order=…): show that order.
+const route = useRoute()
+function openLinked() {
+  const id = typeof route.query.order === 'string' ? route.query.order : null
+  if (!id || !view.value?.orders.some((o) => o.id === id)) return
+  scope.value = 'all'
+  selectedId.value = id
+}
+watch(() => route.query.order, openLinked)
 
 // Live: other officers' updates (another tab or device sync) and a gentle poll.
 let timer: ReturnType<typeof setInterval> | null = null

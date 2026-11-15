@@ -180,6 +180,7 @@ const orgLabel = computed(() => {
         <span class="chip bg-hela-green-50 text-hela-green"><AppIcon name="lock" :size="12" />Secure session</span>
         <span v-if="auth.user.value" class="hidden min-w-0 truncate text-xs text-muted sm:inline"><b class="text-ink">{{ auth.user.value.roleName }}</b> · {{ orgLabel }}</span>
         <div class="ml-auto flex items-center gap-2">
+          <NotificationBell side="staff" surface="plain" />
           <a href="/" target="_blank" rel="noopener noreferrer" class="btn-ghost h-9 px-3 text-xs"><AppIcon name="store" :size="15" /><span class="hidden sm:inline">View storefront</span></a>
           <NuxtLink v-if="auth.user.value" to="/admin/account" class="rounded-full" aria-label="My account">
             <UserAvatar :name="auth.user.value.name" :color="auth.user.value.avatarColor" :size="34" />

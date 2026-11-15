@@ -18,7 +18,7 @@ let tokens: AuthTokens | null = null
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
 let inflight: Promise<boolean> | null = null
 let channel: BroadcastChannel | null = null
-let state: { user: Ref<User | null>; status: Ref<AuthStatus> } | null = null
+let state: { user: Ref<User | null>; status: Ref<AuthStatus>; signedInAt: Ref<number> } | null = null
 let onExpired: (() => void) | null = null
 
 function bind() {
@@ -26,6 +26,8 @@ function bind() {
     state = {
       user: useState<User | null>('auth-user', () => null),
       status: useState<AuthStatus>('auth-status', () => 'unknown'),
+      /** When a sign-in was made here: the bell rings once (see useNotifications). */
+      signedInAt: useState<number>('bell-signed-in-customer', () => 0),
     }
   }
   return state
@@ -55,6 +57,8 @@ function applySession(result: AuthResult, event: 'login' | 'refresh' | null) {
   s.status.value = 'authenticated'
   schedule()
   if (event) broadcast(event)
+  // The bell rings once for a sign-in made here.
+  if (event === 'login') s.signedInAt.value = Date.now()
 }
 
 function clearSession(reason: 'logout' | 'expired' | 'remote') {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TableColumn } from '~/types/admin'
 import type { RefundMethod, Resolution, ReturnCounts, ReturnPolicy, ReturnReason, ReturnRequest, ReturnSummary, StockAction } from '~/types/returns'
-import { confirmReturn, getReturnPolicy, listReturns, recordRefund, returnPhoto, returnsSummary, reviewReturn, saveReturnPolicy } from '~/services/admin/returnsApi'
+import { confirmReturn, getReturn, getReturnPolicy, listReturns, recordRefund, returnPhoto, returnsSummary, reviewReturn, saveReturnPolicy } from '~/services/admin/returnsApi'
 import { branchDirectory } from '~/services/admin/orderingApi'
 import { RETURN_TONE } from '~/composables/useMyReturns'
 
@@ -43,6 +43,16 @@ async function load() {
   }
 }
 onMounted(load)
+// Opened from a notification (?id=…): show that request.
+const route = useRoute()
+watch(() => route.query.id, async (id) => {
+  if (typeof id !== 'string' || !id) return
+  try {
+    selected.value = list.value.find((r) => r.id === id) ?? (await auth.call((t) => getReturn(t, id)))
+  } catch (e) {
+    notify.error(e)
+  }
+}, { immediate: true })
 watch([status, branch], load)
 
 const TABS = computed<{ id: Tab; label: string; count: number | null }[]>(() => [

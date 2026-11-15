@@ -54,6 +54,10 @@ export function listDisputes(token: string, status: string): Promise<{ returns: 
   return get(token, '/admin/platform/disputes', { status })
 }
 
+export function getDispute(token: string, returnId: string): Promise<ReturnRequest> {
+  return get(token, `/admin/platform/disputes/${id(returnId)}`)
+}
+
 export function resolveDispute(token: string, returnId: string, input: { decision: 'uphold' | 'overturn'; note: string }): Promise<ReturnRequest> {
   return send(token, 'POST', `/admin/platform/disputes/${id(returnId)}/resolve`, input)
 }

@@ -171,6 +171,7 @@ export type IconName =
   | 'store'
   | 'card'
   | 'cash'
+  | 'bell'
   | 'receipt'
   | 'printer'
   | 'shield'

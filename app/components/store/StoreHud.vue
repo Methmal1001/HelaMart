@@ -89,6 +89,7 @@ watch(ui.overlayOpen, (open) => open && (mapOpen.value = false))
             </span>
           </span>
         </button>
+        <NotificationBell class="pointer-events-auto mr-1.5" />
         <span class="pointer-events-auto shrink-0"><AccountButton compact /></span>
         <button
           type="button"
@@ -198,6 +199,7 @@ watch(ui.overlayOpen, (open) => open && (mapOpen.value = false))
       </div>
 
       <div class="pointer-events-auto flex items-center gap-2">
+        <NotificationBell class="mr-1.5" />
         <AccountButton compact />
         <button type="button" class="btn-icon hud-surface relative sm:w-auto sm:gap-2 sm:px-3.5" :aria-label="`Offers${storeOffers.length ? ` (${storeOffers.length})` : ''}`" data-testid="hud-offers" @click="ui.openPanel('offers')">
           <AppIcon name="gift" :size="19" class="text-[#C2361A]" />

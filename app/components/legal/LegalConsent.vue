@@ -3,8 +3,9 @@ import { LEGAL, type LegalKey } from '~/data/legal'
 
 /**
  * "I agree" to the Terms of Order and Privacy Policy, before placing an order or creating an account.
- * The documents stay collapsed; ticking a box opens that document, and it's ticked once the customer has read it
- * to the end and pressed "I agree". `attention` highlights what's still missing (after a blocked attempt).
+ * Creating an account: ticking a box opens that document, and it's ticked once the customer has read it to the end
+ * and pressed "I agree". Placing an order: the boxes tick straight away, and reading the documents is optional.
+ * `attention` highlights what's still missing (after a blocked attempt).
  */
 const agreed = defineModel<Record<LegalKey, boolean>>({ required: true })
 const { context, cod = false, attention = false } = defineProps<{ context: 'order' | 'register'; cod?: boolean; attention?: boolean }>()
@@ -15,9 +16,12 @@ const ROWS: { key: LegalKey; icon: 'clipboard' | 'shield' }[] = [
   { key: 'privacy', icon: 'shield' },
 ]
 
+/** Must the customer read a document to the end before agreeing? Only when creating an account. */
+const mustRead = computed(() => context === 'register')
+
 async function toggle(key: LegalKey) {
-  if (agreed.value[key]) {
-    agreed.value = { ...agreed.value, [key]: false }
+  if (agreed.value[key] || !mustRead.value) {
+    agreed.value = { ...agreed.value, [key]: !agreed.value[key] }
     return
   }
   if (await read(key, { acceptable: true })) agreed.value = { ...agreed.value, [key]: true }
@@ -69,13 +73,13 @@ const allAgreed = computed(() => agreed.value.terms && agreed.value.privacy)
         <p class="min-w-0 flex-1 text-sm text-ink">
           I have read and agree to the
           <button type="button" class="font-bold text-hela-green underline decoration-hela-green/40 underline-offset-2 hover:decoration-hela-green" @click="view(r.key)">{{ LEGAL[r.key].title }}</button>
-          <span class="block text-[0.7rem] text-muted">Version {{ LEGAL[r.key].version }} · {{ agreed[r.key] ? 'Agreed' : 'Tap to read and agree' }}</span>
+          <span class="block text-[0.7rem] text-muted">Version {{ LEGAL[r.key].version }} · {{ agreed[r.key] ? 'Agreed' : mustRead ? 'Tap to read and agree' : 'Tick to agree · tap the title to read it' }}</span>
         </p>
         <AppIcon :name="r.icon" :size="18" class="shrink-0" :class="agreed[r.key] ? 'text-hela-green' : 'text-muted'" />
       </div>
     </div>
     <p v-if="attention && !allAgreed" class="mt-2.5 flex items-center gap-1.5 text-xs font-semibold text-[#8A2E2E]" role="alert">
-      <AppIcon name="alert" :size="14" />{{ context === 'order' ? 'Please read and accept both to place your order.' : 'Please read and accept both to create your account.' }}
+      <AppIcon name="alert" :size="14" />{{ context === 'order' ? 'Please tick both to place your order.' : 'Please read and accept both to create your account.' }}
     </p>
   </section>
 </template>

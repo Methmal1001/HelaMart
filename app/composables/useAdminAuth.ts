@@ -23,6 +23,7 @@ let state: {
   idleWarning: Ref<number | null>
   stepUp: Ref<{ reason: string } | null>
   signedOutReason: Ref<string>
+  signedInAt: Ref<number>
 } | null = null
 let restorePromise: Promise<void> | null = null
 let refreshing: Promise<boolean> | null = null
@@ -42,6 +43,8 @@ function bind() {
       idleWarning: useState<number | null>('admin-idle-warning', () => null),
       stepUp: useState<{ reason: string } | null>('admin-step-up', () => null),
       signedOutReason: useState<string>('admin-signed-out', () => ''),
+      /** When a sign-in was made in this tab: the bell rings once (see useNotifications). */
+      signedInAt: useState<number>('bell-signed-in-staff', () => 0),
     }
   }
   return state
@@ -79,6 +82,8 @@ function apply(result: adminAuth.AdminLoginResult, broadcast = true) {
   s.status.value = 'authenticated'
   s.signedOutReason.value = ''
   lastActivity = Date.now()
+  // The bell rings once for a sign-in made in this tab (not one synced from another tab).
+  if (broadcast) s.signedInAt.value = Date.now()
   scheduleRefresh()
   startIdleWatch()
   if (broadcast) channel?.postMessage({ type: 'login' })

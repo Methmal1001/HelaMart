@@ -25,6 +25,7 @@ const { openPartner } = usePartnerEntry()
           <span class="hidden sm:inline">Aisles</span>
         </NuxtLink>
         <slot name="actions" />
+        <NotificationBell v-if="shopper" surface="plain" class="mr-1.5" />
         <AccountButton v-if="shopper" compact />
         <button v-if="shopper" type="button" class="btn-primary relative h-10" :aria-label="`Open cart, ${itemCount} items`" @click="openPanel('cart')">
           <AppIcon name="cart" :size="18" />

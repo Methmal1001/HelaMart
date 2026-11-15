@@ -35,7 +35,8 @@ onBeforeUnmount(() => {
 
     <!-- Account / login is available before entering too. -->
     <Transition leave-active-class="pointer-events-none transition duration-500" leave-to-class="opacity-0">
-      <div v-if="phase === 'welcome'" class="absolute top-3 right-3 z-20 sm:top-4 sm:right-4">
+      <div v-if="phase === 'welcome'" class="absolute top-3 right-3 z-20 flex items-center gap-2 sm:top-4 sm:right-4">
+        <NotificationBell class="mr-1.5" />
         <AccountButton />
       </div>
     </Transition>
