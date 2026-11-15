@@ -1,12 +1,18 @@
 import tailwindcss from '@tailwindcss/vite'
 
+// Temporary public testing through Ngrok (see .vscode/tasks.json): its own ports and build folder, so it can run
+// beside the normal dev servers. Off for a normal `npm run dev`.
+const tunnel = process.env.HELAMART_TUNNEL === '1'
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   compatibilityDate: '2026-10-01',
   devtools: { enabled: false },
 
   // The API's CORS policy allows only http://localhost:3000 and http://127.0.0.1:3000.
-  devServer: { port: 3000 },
+  devServer: { port: tunnel ? 3100 : 3000 },
+  // Served as a production build: the dev server's hundreds of small files are too slow through a tunnel on a phone.
+  ...(tunnel ? { buildDir: '.nuxt-tunnel', nitro: { output: { dir: '.output-tunnel' }, compressPublicAssets: true } } : {}),
 
   css: ['~/assets/css/main.css'],
 
@@ -36,6 +42,7 @@ export default defineNuxtConfig({
 
   vite: {
     plugins: [tailwindcss()],
+    server: tunnel ? { allowedHosts: ['.ngrok-free.app', '.ngrok-free.dev'] } : {},
     optimizeDeps: { include: ['three'] },
     // The Three.js engine is a deliberately separate, lazy-loaded chunk.
     build: { chunkSizeWarningLimit: 900 },
@@ -58,6 +65,8 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
+    // Through the tunnel the browser calls /api on the same site; Nuxt passes it to the local API (no CORS, API port stays private).
+    ...(tunnel ? { '/api/**': { proxy: 'http://localhost:5207/api/**' } } : {}),
     // Baseline security headers for every page.
     '/**': {
       headers: {
