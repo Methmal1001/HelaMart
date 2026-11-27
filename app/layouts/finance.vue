@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { setFinanceDataMode } from '~/services/finance/financeApi'
 /**
  * HelaMart Finance — the finance department's own portal, separate from the store and /admin.
  * Frontend prototype: generated sample data, simulated roles, no backend calls.
@@ -26,13 +27,7 @@ onMounted(() => {
     /* ignore */
   }
   // The dataset is normally loaded by the finance middleware before this renders.
-  if (!fin.ready.value) {
-    try {
-      fin.load()
-    } catch (e) {
-      failed.value = e instanceof Error ? e.message : String(e)
-    }
-  }
+  if (!fin.ready.value && !fin.loadError.value) void fin.load()
 })
 watch(collapsed, (c) => {
   try {
@@ -47,8 +42,13 @@ watch(() => route.path, () => {
 })
 function retry() {
   failed.value = ''
+  void fin.refresh()
+}
+function useSample() {
+  setFinanceDataMode('sample')
   location.reload()
 }
+const failure = computed(() => failed.value || (!fin.ready.value ? fin.loadError.value : ''))
 </script>
 
 <template>
@@ -61,7 +61,7 @@ function retry() {
           <FinBreadcrumbs />
           <slot />
         </main>
-        <footer class="px-7 pb-6 text-center text-[0.7rem] text-fin-muted">HelaMart Finance · prototype on generated sample data · amounts in LKR</footer>
+        <footer class="px-7 pb-6 text-center text-[0.7rem] text-fin-muted">HelaMart Finance · {{ fin.mode.value === 'api' ? 'live data from the HelaMart API' : 'sample data generated in this browser' }} · amounts in LKR</footer>
       </div>
       <FinOrderDrawer />
       <FinConfirm />
@@ -69,8 +69,15 @@ function retry() {
       <AdminSecurityDialogs />
     </template>
     <div v-else class="grid min-h-dvh place-items-center p-6">
-      <div v-if="failed" class="fin-card max-w-md p-6 text-center">
-        <FinEmpty tone="error" title="The finance workspace couldn't start" :body="failed"><button type="button" class="fin-btn-primary" @click="retry">Reload</button></FinEmpty>
+      <div v-if="failure" class="fin-card max-w-lg p-6 text-center" data-testid="finance-load-error">
+        <FinEmpty tone="error" title="Live finance data isn't available" :body="failure">
+          <p class="mb-4 max-w-sm text-xs text-fin-muted">The finance portal reads its figures from the HelaMart API (<code>/api/admin/finance/snapshot</code>). Check that the API is running and has the finance features installed.</p>
+          <div class="flex flex-wrap justify-center gap-2">
+            <button type="button" class="fin-btn-primary" @click="retry"><FinIcon name="refresh" :size="15" />Try again</button>
+            <button type="button" class="fin-btn-ghost" data-testid="use-sample-data" @click="useSample">Use sample data in this tab</button>
+            <NuxtLink :to="adminReturn().path" class="fin-btn-ghost">Back to HelaMart Admin</NuxtLink>
+          </div>
+        </FinEmpty>
       </div>
       <div v-else class="text-center" role="status">
         <span class="mx-auto grid size-12 place-items-center rounded-xl bg-gradient-to-br from-fin-teal to-fin-blue text-lg font-extrabold text-white">H</span>

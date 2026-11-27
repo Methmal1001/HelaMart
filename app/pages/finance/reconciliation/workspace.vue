@@ -53,6 +53,7 @@ function runAuto() {
   setTimeout(() => {
     const n = autoMatch(set.value, today())
     fin.audit('Ran auto-match', 'Reconciliation', set.value.id, '—', `${n} pairs matched`)
+    fin.saveReconItems(set.value.id)
     fin.touch()
     running.value = false
     ui.toast(`Auto-match paired ${n} transactions · ${sum.value.unmatched} still open`)
@@ -61,6 +62,7 @@ function runAuto() {
 function matchSelected() {
   if (!left.value.length || !right.value.length) return ui.error('Select at least one line on each side')
   const res = manualMatch(set.value, left.value, right.value)
+  fin.saveReconItems(set.value.id)
   fin.audit('Matched transactions manually', 'Reconciliation', set.value.id, 'Unmatched', `${res.status}${res.diff ? ` (difference ${money(res.diff)})` : ''}`)
   fin.touch()
   ui.toast(res.status === 'Matched' ? 'Lines matched' : `Partially matched — difference ${money(res.diff)}`)
@@ -69,6 +71,7 @@ function matchSelected() {
 }
 function unmatchSelected() {
   unmatch(set.value, [...left.value, ...right.value])
+  fin.saveReconItems(set.value.id)
   fin.audit('Unmatched transactions', 'Reconciliation', set.value.id, 'Matched', 'Pending Review')
   fin.touch()
   left.value = []
@@ -82,6 +85,7 @@ function markReview(flag: ReconItem['flag'] | null = null) {
       i.matchId = null
     }
   }
+  fin.saveReconItems(set.value.id)
   fin.touch()
   left.value = []
   right.value = []

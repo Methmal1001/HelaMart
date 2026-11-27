@@ -57,7 +57,7 @@ const cols: Column<Payment>[] = [
 ]
 const filters = [
   { key: 'method', label: 'Method', options: [...METHODS] },
-  { key: 'gateway', label: 'Gateway', options: ['CeyPay IPG', 'IslandPay Checkout', 'HCB POS Terminal', 'COD – Delivery agent', 'Store cash register', 'Bank Transfer'] },
+  { key: 'gateway', label: 'Gateway', options: [...new Set(pays.value.map((p) => p.gateway))].sort() },
   { key: 'status', label: 'Status', options: ['Paid', 'Pending', 'Failed', 'Refunded', 'Partially Refunded', 'Cancelled', 'Unpaid', 'Partially Paid', 'Overdue'] },
   { key: 'settlement', label: 'Settlement', options: ['Settled', 'Pending', 'Not applicable'] },
 ]

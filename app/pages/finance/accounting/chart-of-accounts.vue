@@ -51,6 +51,7 @@ function add() {
   const parent = ACCOUNTS.find((a) => a.code === form.value.parent)
   ACCOUNTS.push({ code: form.value.code, name: form.value.name.trim(), type: form.value.type, group: parent?.group ?? form.value.type, parent: form.value.parent || null, opening: 0, status: 'Active', flow: form.value.type === 'Asset' || form.value.type === 'Liability' ? 'operating' : form.value.type === 'Equity' ? 'financing' : 'pnl' })
   ACCOUNTS.sort((a, b) => a.code.localeCompare(b.code))
+  fin.syncAccountCreated({ code: form.value.code, name: form.value.name.trim(), type: form.value.type, parent: form.value.parent || null })
   fin.audit('Created ledger account', 'Chart of Accounts', form.value.code, '—', form.value.name)
   fin.touch()
   ui.toast(`Account ${form.value.code} · ${form.value.name} created`)
@@ -64,6 +65,7 @@ async function toggle(a: Account) {
   const ok = await ui.confirm({ title: `${a.status === 'Active' ? 'Deactivate' : 'Reactivate'} ${a.code}?`, body: a.status === 'Active' ? 'It will no longer be offered for new postings.' : 'It will be available for postings again.' })
   if (ok === false) return
   a.status = a.status === 'Active' ? 'Inactive' : 'Active'
+  fin.syncAccountStatus(a.code, a.status)
   fin.audit(`${a.status === 'Active' ? 'Reactivated' : 'Deactivated'} account`, 'Chart of Accounts', a.code, a.status === 'Active' ? 'Inactive' : 'Active', a.status)
   fin.touch()
 }

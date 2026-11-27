@@ -7,6 +7,7 @@ import { FIN_PERMISSION_GROUPS, FIN_PERMISSIONS, FIN_PRESETS, finPermissionLabel
 import { APPROVAL_LIMITS } from '~/data/finance/governance'
 import { ROLE_IDS } from '~/data/admin/permissions'
 import { listTeam } from '~/services/admin/common'
+import { listDirectory } from '~/services/finance/financeApi'
 import { fdatetime } from '~/lib/finance/format'
 
 definePageMeta({ layout: 'finance' })
@@ -17,13 +18,25 @@ const access = useFinanceAccess()
 const auth = useAdminAuth()
 const ui = useFinanceUi()
 
-// Head-office directory (needs the platform staff permission on the API; otherwise people are added by email).
-const directory = ref<StaffView[]>([])
+// Head-office people who can be granted access. Live: GET /admin/finance/team/directory (and the team itself
+// from the API). Sample mode: the admin team list (needs the platform staff permission; otherwise add by email).
+interface Person { id: string; name: string; email: string; title: string; roleName: string; roleId?: string }
+const directory = ref<Person[]>([])
 const directoryError = ref('')
 const loadingDir = ref(true)
+const teamError = ref('')
 onMounted(async () => {
+  if (access.live()) {
+    try {
+      await access.loadTeam()
+    } catch (e) {
+      teamError.value = e instanceof Error ? e.message : 'The finance team could not be loaded.'
+    }
+  }
   try {
-    directory.value = (await auth.call(listTeam)).filter((s) => s.tenantId === null && s.status === 'active')
+    directory.value = access.live()
+      ? await auth.call(listDirectory)
+      : (await auth.call(listTeam)).filter((s: StaffView) => s.tenantId === null && s.status === 'active')
   } catch {
     directoryError.value = 'The head-office directory isn’t available to your account — add people by the email of their HelaMart back-office login.'
   } finally {
@@ -97,10 +110,10 @@ function toggleGroup(ids: FinPermission[]) {
   form.permissions = all ? form.permissions.filter((p) => !grantable.includes(p)) : [...new Set([...form.permissions, ...grantable])]
 }
 const lockedHeld = computed(() => (editing.value ? editing.value.permissions.filter((p) => !canGrant(p)) : []))
-function save() {
+async function save() {
   error.value = editing.value
-    ? access.update(editing.value.id, { role: form.role, permissions: form.permissions })
-    : access.grant({ staffId: form.staffId || null, name: form.name, email: form.email, title: form.title, role: form.role, permissions: form.permissions })
+    ? await access.update(editing.value.id, { role: form.role, permissions: form.permissions })
+    : await access.grant({ staffId: form.staffId || null, name: form.name, email: form.email, title: form.title, role: form.role, permissions: form.permissions })
   if (error.value) return
   fin.audit(editing.value ? 'Changed finance access' : 'Granted finance access', 'Finance Access', form.email, editing.value ? `${editing.value.role} · ${editing.value.permissions.length} perms` : '—', `${form.role} · ${form.permissions.length} perms`)
   fin.touch()
@@ -110,7 +123,7 @@ function save() {
 async function setStatus(m: FinanceMember, status: FinanceMember['status']) {
   const ok = await ui.confirm(status === 'suspended' ? { title: `Suspend ${m.name}?`, body: 'They will be signed out of the finance portal at their next page and see “access suspended”. Their permissions are kept.', tone: 'danger', confirmLabel: 'Suspend access' } : { title: `Restore ${m.name}'s access?`, confirmLabel: 'Restore' })
   if (ok === false) return
-  const err = access.setStatus(m.id, status)
+  const err = await access.setStatus(m.id, status)
   if (err) return ui.error(err)
   fin.audit(status === 'active' ? 'Restored finance access' : 'Suspended finance access', 'Finance Access', m.email, status === 'active' ? 'Suspended' : 'Active', status === 'active' ? 'Active' : 'Suspended')
   fin.touch()
@@ -119,7 +132,7 @@ async function setStatus(m: FinanceMember, status: FinanceMember['status']) {
 async function remove(m: FinanceMember) {
   const ok = await ui.confirm({ title: `Remove ${m.name} from finance?`, body: `All ${m.permissions.length} finance permissions are revoked. Their HelaMart back-office account is not affected.`, tone: 'danger', confirmLabel: 'Remove access' })
   if (ok === false) return
-  const err = access.remove(m.id)
+  const err = await access.remove(m.id)
   if (err) return ui.error(err)
   fin.audit('Removed finance access', 'Finance Access', m.email, m.role, 'Removed')
   fin.touch()
@@ -152,7 +165,8 @@ const RANK_NOTE = computed(() => (access.isSuperAdmin.value ? 'As Super Admin yo
 
     <FinCard class="mt-4" title="Finance team" :pad="false">
       <div class="p-4 sm:p-5">
-        <FinEmpty v-if="!rows.length" title="No one has finance access yet" body="Grant access to a Finance Manager first; they can then build their own team with the permissions you give them." icon="users">
+        <FinEmpty v-if="teamError" tone="error" title="Couldn't load the finance team" :body="teamError" />
+        <FinEmpty v-else-if="!rows.length" title="No one has finance access yet" body="Grant access to a Finance Manager first; they can then build their own team with the permissions you give them." icon="users">
           <button type="button" class="fin-btn-primary" @click="startNew">Grant access</button>
         </FinEmpty>
         <FinDataTable v-else :rows="rows" :columns="cols" :filters="[{ key: 'role', label: 'Role', options: ['Finance Officer', 'Finance Manager', 'Finance Controller'] }]" row-key="id" title="Finance team" clickable @row-click="(m) => access.manageable(m) && startEdit(m)">

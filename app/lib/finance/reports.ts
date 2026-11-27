@@ -571,12 +571,13 @@ function expenseBy(c: ReportCtx, by: 'account' | 'category' | 'department' | 've
   return { kpis: [{ label: 'Approved & paid', value: money(Number(t.booked)) }, { label: 'Pending approval', value: money(Number(t.pending)) }, { label: by === 'vendor' ? 'Vendors' : by === 'department' ? 'Departments' : 'Categories', value: String(rows.length) }], chart: { kind: by === 'department' ? 'donut' : 'bar', labels: rows.slice(0, 10).map((r) => r.label.slice(0, 18)), series: [{ name: 'Approved & paid', data: rows.slice(0, 10).map((r) => r.booked) }] }, columns: [{ key: 'label', label: by === 'category' ? 'Category' : by === 'department' ? 'Department' : 'Vendor / supplier' }, { key: 'n', label: 'Entries', format: 'number' }, { key: 'booked', label: 'Approved & paid', format: 'money' }, { key: 'pending', label: 'Pending', format: 'money' }, { key: 'total', label: 'Total', format: 'money' }], rows, totals: t }
 }
 
+// Getters: the lists are read when used, so live branches, categories, suppliers and accounts appear.
 export const FILTER_OPTIONS: Record<ReportFilter, { label: string; options: { value: string; label: string }[] }> = {
-  branch: { label: 'Branch', options: BRANCHES.map((b) => ({ value: b.id, label: b.name })) },
+  get branch() { return { label: 'Branch', options: BRANCHES.map((b) => ({ value: b.id, label: b.name })) } },
   method: { label: 'Payment method', options: ['Cash on Delivery', 'Online Card', 'Cash at Shop', 'Card at Shop', 'Credit Account'].map((m) => ({ value: m, label: m })) },
   orderType: { label: 'Order type', options: ['Home Delivery', 'Shop Pickup'].map((m) => ({ value: m, label: m })) },
-  category: { label: 'Category', options: CATEGORIES.map((c) => ({ value: String(c.id), label: c.name })) },
-  supplier: { label: 'Supplier', options: SUPPLIERS.map((s) => ({ value: s.id, label: s.name })) },
-  account: { label: 'Account', options: POSTING_ACCOUNTS.map((a) => ({ value: a.code, label: `${a.code} · ${a.name}` })) },
-  bank: { label: 'Bank account', options: BANK_ACCOUNTS.filter((b) => b.id !== 'CASH').map((b) => ({ value: b.id, label: b.name })) },
+  get category() { return { label: 'Category', options: CATEGORIES.map((c) => ({ value: String(c.id), label: c.name })) } },
+  get supplier() { return { label: 'Supplier', options: SUPPLIERS.map((s) => ({ value: s.id, label: s.name })) } },
+  get account() { return { label: 'Account', options: POSTING_ACCOUNTS.map((a) => ({ value: a.code, label: `${a.code} · ${a.name}` })) } },
+  get bank() { return { label: 'Bank account', options: BANK_ACCOUNTS.filter((b) => b.type !== 'Cash' || b.id === 'PETTY').map((b) => ({ value: b.id, label: b.name })) } },
 }

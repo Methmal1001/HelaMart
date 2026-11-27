@@ -31,5 +31,6 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
     }
     return navigateTo({ path: '/finance/forbidden', query: { reason: 'section', from: to.fullPath } })
   }
-  useFinance().load()
+  // Live data from the API (or sample data); a failure is shown by the finance layout.
+  await useFinance().load()
 })

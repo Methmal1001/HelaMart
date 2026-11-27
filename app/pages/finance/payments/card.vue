@@ -21,7 +21,8 @@ const failed = computed(() => cards.value.filter((p) => p.status === 'Failed'))
 const pending = computed(() => fin.ds.value.payments.filter((p) => (p.method === 'Online Card' || p.method === 'Card at Shop') && (p.capture === 'Not captured' || p.settlement === 'Pending')))
 const tab = ref('all')
 
-const gateways = computed(() => ['CeyPay IPG', 'IslandPay Checkout', 'HCB POS Terminal'].map((g) => {
+const gatewayNames = computed(() => [...new Set(cards.value.map((p) => p.gateway))].sort())
+const gateways = computed(() => gatewayNames.value.map((g) => {
   const list = ok.value.filter((p) => p.gateway === g)
   const all = cards.value.filter((p) => p.gateway === g)
   const gross = list.reduce((s, p) => s + p.gross, 0)
@@ -114,7 +115,7 @@ function markReviewed() {
 
     <FinCard class="mt-4">
       <FinTabs v-model="tab" :tabs="[{ id: 'all', label: 'Card transactions', count: cards.length }, { id: 'pending', label: 'Pending', count: pending.length }, { id: 'failed', label: 'Failed – investigate', count: failed.length }, { id: 'refunds', label: 'Card refunds', count: cardRefunds.length }]" />
-      <FinDataTable v-if="tab === 'all'" :rows="cards" :columns="cols" :filters="[{ key: 'gateway', label: 'Gateway', options: ['CeyPay IPG', 'IslandPay Checkout', 'HCB POS Terminal'] }, { key: 'status', label: 'Status', options: ['Paid', 'Pending', 'Failed', 'Refunded', 'Partially Refunded', 'Cancelled'] }, { key: 'settlement', label: 'Settlement', options: ['Settled', 'Pending', 'Not applicable'] }, { key: 'capture', label: 'Capture', options: ['Captured', 'Not captured', 'Released', 'Not applicable'] }]" row-key="id" title="Card transactions" clickable @row-click="(p) => ui.openOrder(p.orderId)" />
+      <FinDataTable v-if="tab === 'all'" :rows="cards" :columns="cols" :filters="[{ key: 'gateway', label: 'Gateway', options: gatewayNames }, { key: 'status', label: 'Status', options: ['Paid', 'Pending', 'Failed', 'Refunded', 'Partially Refunded', 'Cancelled'] }, { key: 'settlement', label: 'Settlement', options: ['Settled', 'Pending', 'Not applicable'] }, { key: 'capture', label: 'Capture', options: ['Captured', 'Not captured', 'Released', 'Not applicable'] }]" row-key="id" title="Card transactions" clickable @row-click="(p) => ui.openOrder(p.orderId)" />
       <FinDataTable v-else-if="tab === 'pending'" :rows="pending" :columns="cols" row-key="id" title="Pending card transactions" clickable @row-click="(p) => ui.openOrder(p.orderId)" />
       <FinDataTable v-else-if="tab === 'failed'" :rows="failed" :columns="failCols" row-key="id" title="Failed card transactions">
         <template #actions="{ row }"><button type="button" class="fin-btn-ghost h-7 px-2 text-xs" @click="investigating = row"><FinIcon name="search" :size="13" />Investigate</button></template>

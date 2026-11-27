@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { routePermission, finPermissionLabel } from '~/data/finance/access'
 import { FIN_NAV } from '~/lib/finance/nav'
+import { setFinanceDataMode } from '~/services/finance/financeApi'
 
 /** Shown when a signed-in staff member can't open the finance portal or one of its sections. */
 definePageMeta({ layout: false })
@@ -19,6 +20,12 @@ const TEXT: Record<string, { title: string; body: string }> = {
   section: { title: 'This section isn’t part of your access', body: 'You can only open the finance sections you have been given permission for.' },
 }
 const t = computed(() => TEXT[reason.value] ?? TEXT.none!)
+/** Live mode before the API serves finance access: offer this tab's sample data (with its browser-kept access). */
+const offerSample = computed(() => reason.value === 'none' && access.live())
+function useSample() {
+  setFinanceDataMode('sample')
+  location.assign('/finance')
+}
 </script>
 
 <template>
@@ -27,10 +34,12 @@ const t = computed(() => TEXT[reason.value] ?? TEXT.none!)
       <span class="mx-auto grid size-12 place-items-center rounded-full bg-[#FDECEA] text-fin-bad"><FinIcon name="lock" :size="22" /></span>
       <h1 class="mt-4 text-lg font-bold text-fin-ink">{{ t.title }}</h1>
       <p class="mt-2 text-sm text-fin-muted">{{ t.body }}</p>
+      <p v-if="offerSample" class="mt-3 rounded-lg bg-fin-bg px-3 py-2 text-xs text-fin-muted">Live finance access comes from the HelaMart API, which doesn't have the finance features yet. Until then you can open the portal with sample data.</p>
       <p v-if="needed" class="mt-3 rounded-lg bg-fin-bg px-3 py-2 text-xs text-fin-muted">Needs: <b class="text-fin-ink">{{ finPermissionLabel(needed) }}</b></p>
       <p v-if="auth.user.value" class="mt-4 text-xs text-fin-muted">Signed in as <b class="text-fin-ink">{{ auth.user.value.name }}</b> ({{ auth.user.value.email }})</p>
       <div class="mt-6 flex flex-wrap justify-center gap-2">
         <NuxtLink v-if="reason === 'section' && firstAllowed" :to="firstAllowed.to" class="fin-btn-primary">Go to {{ firstAllowed.label }}</NuxtLink>
+        <button v-if="offerSample" type="button" class="fin-btn-ghost" @click="useSample">Use sample data in this tab</button>
         <NuxtLink to="/admin" class="fin-btn-ghost">HelaMart admin</NuxtLink>
         <button type="button" class="fin-btn-ghost" @click="auth.logout()">Sign in as someone else</button>
       </div>

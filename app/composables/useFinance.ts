@@ -1,5 +1,7 @@
 import type { Approval, AuditEntry, BankTxn, Budget, Expense, FinRole, Journal, JournalLine, TaxCategory } from '~/types/finance'
 import { buildDataset, type FinanceDataset } from '~/data/finance'
+import { fromSnapshot } from '~/data/finance/adapter'
+import { command, financeDataMode, getSnapshot, type FinanceDataMode } from '~/services/finance/financeApi'
 import { applyRefundToOrder } from '~/data/finance/sales'
 import { setInvoiceStatus } from '~/data/finance/purchasing'
 import { accountName, BANK_ACCOUNTS, DEFAULT_TAX_CATEGORIES, EXPENSE_CATEGORIES, expenseAccount, supplierById } from '~/data/finance/master'
@@ -10,15 +12,23 @@ import { today } from '~/lib/finance/dates'
 import { money, r2 } from '~/lib/finance/format'
 
 /**
- * The finance portal's in-browser store (frontend prototype: no API calls).
- * The dataset is generated once per visit; actions change it in place and bump `version`,
- * which every derived figure depends on. Each action writes an audit entry.
+ * The finance portal's store.
+ *  - Live mode (default with the HelaMart API): the dataset is GET /admin/finance/snapshot; every action applies
+ *    its change locally at once, sends the command to the API, then reloads the snapshot (the server is the truth).
+ *  - Sample mode: the dataset is generated in the browser and actions only change this tab's copy.
+ * Actions bump `version`, which every derived figure depends on.
  */
 
 const dataset = shallowRef<FinanceDataset | null>(null)
 const version = ref(0)
 const readAlerts = ref<string[]>([])
 let liveSeq = 0
+const mode = ref<FinanceDataMode>('sample')
+const loadError = ref('')
+const syncing = ref(0)
+let loading: Promise<void> | null = null
+/** >0 while an action runs others internally (e.g. a payment run paying its invoices): only the outer command is sent. */
+let quiet = 0
 
 export interface FinanceSettings {
   company: { name: string; regNo: string; vatNo: string; address: string; email: string }
@@ -73,22 +83,63 @@ export function useFinance() {
     return { name: access.isSuperAdmin.value ? `${name} (Super Admin)` : name, email: s?.email ?? '', role: role.value, initials: name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?' }
   })
 
-  function load() {
-    if (dataset.value) return
-    dataset.value = markRaw(buildDataset())
-    try {
-      const saved = localStorage.getItem(SETTINGS_KEY)
-      if (saved) settings.value = { ...defaultSettings(), ...JSON.parse(saved) }
-    } catch {
-      /* private mode */
-    }
+  const auth = useAdminAuth()
+  /** Loads the dataset (once; `force` reloads the live snapshot). Errors are kept in `loadError`. */
+  function load(force = false): Promise<void> {
+    if (dataset.value && !force) return Promise.resolve()
+    if (loading) return loading
+    loading = (async () => {
+      mode.value = financeDataMode()
+      loadError.value = ''
+      if (mode.value === 'sample') {
+        if (!dataset.value) dataset.value = markRaw(buildDataset())
+        try {
+          const saved = localStorage.getItem(SETTINGS_KEY)
+          if (saved) settings.value = { ...defaultSettings(), ...JSON.parse(saved) }
+        } catch {
+          /* private mode */
+        }
+        return
+      }
+      try {
+        const end = today()
+        const snap = await auth.call((t) => getSnapshot(t, `${Number(end.slice(0, 4)) - 1}-01-01`, end))
+        dataset.value = markRaw(fromSnapshot(snap))
+        settings.value = { ...defaultSettings(), ...((snap.settings ?? {}) as Partial<FinanceSettings>) }
+        version.value++
+      } catch (e) {
+        const status = (e as { status?: number }).status
+        loadError.value =
+          status === 404 ? 'The HelaMart API doesn’t have the finance features yet (GET /api/admin/finance/snapshot was not found).'
+          : status === 403 ? 'The API refused: your account has no finance access on the server.'
+          : status === 0 ? 'The HelaMart API can’t be reached. Is it running?'
+          : e instanceof Error ? e.message : String(e)
+      }
+    })().finally(() => (loading = null))
+    return loading
   }
+  /** Reload the live figures from the API. */
+  const refresh = () => load(true)
+  /** Live mode: send a command, then reload the server's figures (on error: say so and reload). */
+  function remote(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) {
+    if (mode.value !== 'api' || quiet) return
+    syncing.value++
+    void auth
+      .call((t) => command(t, method, path, body))
+      .then(() => load(true))
+      .catch((e: unknown) => {
+        useToasts().show(e instanceof Error ? e.message : 'The server refused this change.', 'error', 6000)
+        return load(true)
+      })
+      .finally(() => syncing.value--)
+  }
+  const enc = encodeURIComponent
   const touch = () => version.value++
 
   /** Journals as posted to the general ledger (accounting pages). */
   const ledger = computed<LedgerIndex>(() => indexLedger(ds.value.journals.filter(countsInLedger)))
   /** Daily postings plus manual and live journals (dashboard and date-range figures). */
-  const daily = computed<LedgerIndex>(() => indexLedger([...ds.value.postings, ...ds.value.journals.filter((j) => j.createdBy !== 'Auto-posting' && countsInLedger(j))]))
+  const daily = computed<LedgerIndex>(() => (ds.value.postings.length ? indexLedger([...ds.value.postings, ...ds.value.journals.filter((j) => j.createdBy !== 'Auto-posting' && countsInLedger(j))]) : indexLedger(ds.value.journals.filter(countsInLedger))))
 
   function audit(action: string, module: string, ref: string, prev: string, next: string, status: AuditEntry['status'] = 'Success') {
     const d = dataset.value!
@@ -166,6 +217,7 @@ export function useFinance() {
     }
     closeApproval('Refund', id, ok, reason)
     audit(ok ? 'Approved refund' : 'Rejected refund', 'Refunds', id, 'Pending', ok ? `Approved · ${money(rf.amount)}` : `Rejected · ${reason}`)
+    remote('POST', `/refunds/${enc(id)}/decision`, { approve: ok, reason })
     touch()
     return true
   }
@@ -183,6 +235,7 @@ export function useFinance() {
       liveJournal(`Card refund deducted – ${rf.id}`, 'REFUND-PAY', [dr('2040', rf.amount), cr('1010', rf.amount)])
     }
     audit('Completed refund', 'Refunds', id, 'Processing', 'Completed')
+    remote('POST', `/refunds/${enc(id)}/complete`)
     touch()
   }
 
@@ -195,6 +248,7 @@ export function useFinance() {
     d.expenses.unshift(exp)
     openApproval('Expense', id, `${exp.category} – ${exp.vendor}`, exp.total)
     audit('Submitted expense', 'Expenses', id, '—', money(exp.total))
+    remote('POST', '/expenses', { day: e.day, category: e.category, vendor: e.vendor, description: e.description, department: e.department, branch: e.branch, amount: e.amount, tax: e.tax, method: e.method, recurring: e.recurring, attachments: e.attachments })
     touch()
     return exp
   }
@@ -208,6 +262,7 @@ export function useFinance() {
     else exp.rejectionReason = reason
     closeApproval('Expense', id, ok, reason)
     audit(ok ? 'Approved expense' : 'Rejected expense', 'Expenses', id, 'Pending', ok ? 'Approved' : `Rejected · ${reason}`)
+    remote('POST', `/expenses/${enc(id)}/decision`, { approve: ok, reason })
     touch()
     return true
   }
@@ -221,6 +276,7 @@ export function useFinance() {
     bankMove(acc, exp.category === 'Employee Salaries' ? 'Salary' : 'Expense Payment', -exp.total, `${exp.vendor} – ${exp.description}`, exp.id, exp.vendor)
     liveJournal(`Expense paid – ${exp.id}`, 'EXP-PAY', [dr('2030', exp.total), cr(gl(acc), exp.total)])
     audit('Paid expense', 'Expenses', id, 'Approved', 'Paid')
+    remote('POST', `/expenses/${enc(id)}/pay`)
     touch()
   }
 
@@ -232,6 +288,7 @@ export function useFinance() {
     s.status = ok ? 'Approved' : 'Rejected'
     closeApproval('Supplier Payment', id, ok, reason)
     audit(ok ? 'Approved supplier payment run' : 'Rejected supplier payment run', 'Supplier Payments', id, 'Pending Approval', ok ? 'Approved' : `Rejected · ${reason}`)
+    remote('POST', `/payment-runs/${enc(id)}/decision`, { approve: ok, reason })
     touch()
     return true
   }
@@ -247,6 +304,7 @@ export function useFinance() {
     bankMove('BA-03', 'Supplier Payment', -amount, `${sup.name} – ${inv.number}`, reference, sup.name)
     liveJournal(`Supplier payment – ${sup.name} ${inv.number}`, 'SUP-PAY', [dr('2010', amount), cr('1012', amount)])
     audit('Paid supplier invoice', 'Supplier Payments', inv.number, money(inv.amount - inv.credited - inv.paid + amount), money(inv.amount - inv.credited - inv.paid))
+    remote('POST', `/purchase-invoices/${enc(invoiceId)}/payments`, { amount: r2(amount), method, reference })
     touch()
   }
   function executeSchedule(id: string) {
@@ -254,13 +312,19 @@ export function useFinance() {
     const d = ds.value
     const s = d.schedules.find((x) => x.id === id)
     if (!s || s.status !== 'Approved') return
-    for (const invId of s.invoiceIds) {
-      const inv = d.invoices.find((i) => i.id === invId)
-      if (!inv) continue
-      const out = r2(inv.amount - inv.credited - inv.paid)
-      if (out > 0) payInvoice(invId, out, 'Bank Transfer', `IMB-TRF-${Math.floor(100000 + Math.random() * 899999)}`)
+    quiet++
+    try {
+      for (const invId of s.invoiceIds) {
+        const inv = d.invoices.find((i) => i.id === invId)
+        if (!inv) continue
+        const out = r2(inv.amount - inv.credited - inv.paid)
+        if (out > 0) payInvoice(invId, out, 'Bank Transfer', `IMB-TRF-${Math.floor(100000 + Math.random() * 899999)}`)
+      }
+    } finally {
+      quiet--
     }
     s.status = 'Paid'
+    remote('POST', `/payment-runs/${enc(id)}/release`)
     touch()
   }
   function approveInvoice(id: string) {
@@ -269,6 +333,7 @@ export function useFinance() {
     if (!inv || inv.approval !== 'Pending') return
     inv.approval = 'Approved'
     audit('Approved supplier invoice (3-way match)', 'Accounts Payable', inv.number, 'Pending', 'Approved')
+    remote('POST', `/purchase-invoices/${enc(id)}/approve`)
     touch()
   }
 
@@ -281,6 +346,7 @@ export function useFinance() {
     d.journals.unshift(entry)
     if (submit) openApproval('Journal Entry', entry.id, entry.memo, entry.lines.reduce((s, l) => s + l.debit, 0))
     audit(submit ? 'Submitted journal for approval' : 'Saved draft journal', 'General Ledger', entry.id, '—', entry.status)
+    remote('POST', '/journals', { day: j.day, memo: j.memo, lines: entry.lines, submit })
     touch()
     return entry
   }
@@ -291,6 +357,7 @@ export function useFinance() {
     j.status = 'Pending Approval'
     openApproval('Journal Entry', j.id, j.memo, j.lines.reduce((s, l) => s + l.debit, 0))
     audit('Submitted journal for approval', 'General Ledger', id, 'Draft', 'Pending Approval')
+    remote('POST', `/journals/${enc(id)}/submit`)
     touch()
   }
   function decideJournal(id: string, ok: boolean, reason = '') {
@@ -307,6 +374,7 @@ export function useFinance() {
     j.approvedBy = user.value.name
     closeApproval('Journal Entry', id, ok, reason)
     audit(ok ? 'Posted journal entry' : 'Rejected journal entry', 'General Ledger', id, 'Pending Approval', ok ? 'Posted' : `Rejected · ${reason}`)
+    remote('POST', `/journals/${enc(id)}/decision`, { approve: ok, reason })
     touch()
     return true
   }
@@ -316,12 +384,20 @@ export function useFinance() {
     const j = d.journals.find((x) => x.id === id)
     if (!j || j.status !== 'Posted') return
     j.status = 'Reversed'
-    const rev = saveJournal({ day: today(), memo: `Reversal of ${j.number} – ${j.memo}`, lines: j.lines.map((l) => ({ account: l.account, debit: l.credit, credit: l.debit, memo: l.memo })) }, false)
+    quiet++
+    const rev = (() => {
+      try {
+        return saveJournal({ day: today(), memo: `Reversal of ${j.number} – ${j.memo}`, lines: j.lines.map((l) => ({ account: l.account, debit: l.credit, credit: l.debit, memo: l.memo })) }, false)
+      } finally {
+        quiet--
+      }
+    })()
     if (!rev) return
     rev.status = 'Posted'
     rev.approvedBy = user.value.name
     rev.reversalOf = j.id
     audit('Reversed journal entry', 'General Ledger', id, 'Posted', `Reversed by ${rev.number}`)
+    remote('POST', `/journals/${enc(id)}/reverse`)
     touch()
   }
   function deleteDraft(id: string) {
@@ -331,6 +407,7 @@ export function useFinance() {
     if (i < 0) return
     d.journals.splice(i, 1)
     audit('Deleted draft journal', 'General Ledger', id, 'Draft', '—')
+    remote('DELETE', `/journals/${enc(id)}`)
     touch()
   }
 
@@ -342,6 +419,7 @@ export function useFinance() {
     d.transfers.unshift({ id, from, to, amount: r2(amount), day: today(), reference: id, note, status: 'Pending Approval', requestedBy: user.value.name })
     openApproval('Bank Transfer', id, `Transfer ${BANK_ACCOUNTS.find((b) => b.id === from)!.name} → ${BANK_ACCOUNTS.find((b) => b.id === to)!.name}`, amount)
     audit('Requested bank transfer', 'Bank & Cash', id, '—', money(amount))
+    remote('POST', '/bank/transfers', { from, to, amount: r2(amount), note })
     touch()
     return id
   }
@@ -359,6 +437,7 @@ export function useFinance() {
     }
     closeApproval('Bank Transfer', id, ok, reason)
     audit(ok ? 'Approved bank transfer' : 'Rejected bank transfer', 'Bank & Cash', id, 'Pending Approval', ok ? 'Completed' : `Rejected · ${reason}`)
+    remote('POST', `/bank/transfers/${enc(id)}/decision`, { approve: ok, reason })
     touch()
     return true
   }
@@ -369,6 +448,7 @@ export function useFinance() {
     const g = gl(accountId)
     liveJournal(`${kind} – ${description}`, 'BANK', kind === 'Deposit' ? [dr(g, amount), cr(counterAccount, amount)] : [dr(counterAccount, amount), cr(g, amount)])
     audit(`Recorded ${kind.toLowerCase()}`, 'Bank & Cash', reference, '—', money(amount))
+    remote('POST', '/bank/entries', { accountId, kind, amount: r2(amount), counterAccount, description, reference })
     touch()
   }
 
@@ -383,6 +463,7 @@ export function useFinance() {
     else d.budgets.unshift(b)
     if (submit) openApproval('Budget', b.id, b.name, b.lines.reduce((s, l) => s + l.months.reduce((x, y) => x + y, 0), 0))
     audit(submit ? 'Submitted budget for approval' : 'Saved budget', 'Budget & Forecasting', b.id, '—', b.status)
+    remote('PUT', `/budgets/${enc(b.id)}`, { budget: b, submit })
     touch()
   }
   function decideBudget(id: string, ok: boolean, reason = '') {
@@ -392,6 +473,7 @@ export function useFinance() {
     b.status = ok ? 'Approved' : 'Rejected'
     closeApproval('Budget', id, ok, reason)
     audit(ok ? 'Approved budget' : 'Rejected budget', 'Budget & Forecasting', id, 'Pending Approval', b.status)
+    remote('POST', `/budgets/${enc(id)}/decision`, { approve: ok, reason })
     touch()
     return true
   }
@@ -403,6 +485,7 @@ export function useFinance() {
     run.approvedBy = ok ? user.value.name : null
     closeApproval('Reconciliation', id, ok, reason)
     audit(ok ? 'Approved reconciliation' : 'Rejected reconciliation', 'Reconciliation', id, 'Pending Approval', run.status)
+    remote('POST', `/recon-runs/${enc(id)}/decision`, { approve: ok, reason })
     touch()
     return true
   }
@@ -414,6 +497,7 @@ export function useFinance() {
     d.reconRuns.unshift({ id, source: set.source, account: set.title, period: `${set.from} – ${set.to}`, matched, unmatched, difference: r2(difference), preparedBy: user.value.name, approvedBy: null, status: 'Pending Approval', day: today() })
     openApproval('Reconciliation', id, `${set.source} – ${set.title}`, difference)
     audit('Submitted reconciliation for approval', 'Reconciliation', id, 'In Progress', 'Pending Approval')
+    remote('POST', '/recon-runs', { setId, matched, unmatched, difference: r2(difference) })
     touch()
     return id
   }
@@ -431,6 +515,7 @@ export function useFinance() {
     for (const p of ds.value.payments) if (p.agentId === h.agentId && p.codStatus === 'Collected' && !p.handoverId) p.handoverId = h.id
     liveJournal(`COD handover ${h.id}`, 'COD-HANDOVER', [dr('1020', h.handed), ...(h.variance < 0 ? [dr('6190', -h.variance)] : []), cr('1021', h.expected), ...(h.variance > 0 ? [cr('6190', h.variance)] : [])])
     audit('Received COD handover', 'Payments', id, money(h.expected), money(h.handed))
+    remote('POST', `/cod-handovers/${enc(id)}/receive`, { handed: r2(handed) })
     touch()
   }
   function closeRegister(id: string, counted: number) {
@@ -444,6 +529,7 @@ export function useFinance() {
     c.closedBy = user.value.name
     if (c.variance) liveJournal(`Register over/short – ${c.id}`, 'CASH-VARIANCE', c.variance < 0 ? [dr('6190', -c.variance), cr('1020', -c.variance)] : [dr('1020', c.variance), cr('6190', c.variance)])
     audit('Closed cash register', 'Bank & Cash', id, money(c.expected), money(c.counted))
+    remote('POST', `/cash-closings/${enc(id)}/close`, { counted: r2(counted) })
     touch()
   }
   function receiveInvoice(paymentId: string, amount: number) {
@@ -458,6 +544,7 @@ export function useFinance() {
     bankMove('BA-01', 'Customer Receipt', amount, `Receipt – ${p.customer}`, p.reference, p.customer)
     liveJournal(`Customer receipt – ${p.customer} ${p.reference}`, 'AR-RECEIPTS', [dr('1010', amount), cr('1110', amount)])
     audit('Recorded customer receipt', 'Accounts Receivable', p.reference, '—', money(amount))
+    remote('POST', `/receivables/${enc(paymentId)}/receipts`, { amount: r2(amount) })
     touch()
   }
   function arAdjustment(paymentId: string, amount: number, reason: string) {
@@ -470,6 +557,7 @@ export function useFinance() {
     if (o) o.paymentStatus = p.status
     liveJournal(`Receivable adjustment – ${p.reference}: ${reason}`, 'ADJ', [dr('6140', amount), cr('1110', amount)])
     audit('Posted receivable adjustment', 'Accounts Receivable', p.reference, '—', `${money(amount)} · ${reason}`)
+    remote('POST', `/receivables/${enc(paymentId)}/adjustments`, { amount: r2(amount), reason })
     touch()
   }
   function createSchedule(supplierId: string, invoiceIds: string[], day: string, note: string) {
@@ -483,6 +571,7 @@ export function useFinance() {
     d.schedules.unshift({ id, supplierId, invoiceIds, day, amount, status: 'Pending Approval', requestedBy: user.value.name, note: note || `${invoiceIds.length} invoice(s)` })
     openApproval('Supplier Payment', id, `Payment run – ${supplierById(supplierId)?.name ?? supplierId}`, amount)
     audit('Scheduled supplier payment', 'Supplier Payments', id, '—', `${money(amount)} on ${day}`)
+    remote('POST', '/payment-runs', { supplierId, invoiceIds, day, note })
     touch()
     return id
   }
@@ -490,6 +579,7 @@ export function useFinance() {
     if (!need('fin.tax.manage')) return undefined
     liveJournal(`VAT adjustment – ${reason}`, 'VAT', direction === 'increase' ? [dr('6140', amount), cr('2220', amount)] : [dr('2220', amount), cr('6140', amount)])
     audit('Posted VAT adjustment', 'Tax Management', '2220', '—', `${direction} ${money(amount)} · ${reason}`)
+    remote('POST', '/tax/adjustments', { amount: r2(amount), direction, reason })
     touch()
   }
   function respondChargeback(id: string, accept: boolean) {
@@ -498,7 +588,21 @@ export function useFinance() {
     if (!c) return
     c.status = accept ? 'Lost' : 'Evidence Submitted'
     audit(accept ? 'Accepted chargeback' : 'Submitted chargeback evidence', 'Refunds & Chargebacks', id, 'Under Review', c.status)
+    remote('POST', `/chargebacks/${enc(id)}/respond`, { accept })
     touch()
+  }
+
+  /** Reconciliation workspace: persist matching (auto-match, match, unmatch, flags). */
+  function saveReconItems(setId: string) {
+    const set = ds.value.recon.find((x) => x.id === setId)
+    if (!set) return
+    remote('PUT', `/recon-sets/${enc(setId)}/items`, { items: [...set.internal, ...set.external].map((i) => ({ id: i.id, status: i.status, matchId: i.matchId, flag: i.flag ?? null })) })
+  }
+  function syncAccountCreated(a: { code: string; name: string; type: string; parent: string | null }) {
+    remote('POST', '/accounts', a)
+  }
+  function syncAccountStatus(code: string, status: 'Active' | 'Inactive') {
+    remote('PUT', `/accounts/${enc(code)}/status`, { status })
   }
 
   /** Approve / reject anything from the approvals inbox. */
@@ -519,11 +623,13 @@ export function useFinance() {
     settings.value = JSON.parse(JSON.stringify(next))
     // New limits re-route pending approvals.
     for (const a of dataset.value!.approvals) if (a.status === 'Pending') a.requiredRole = requiredRole(a.kind, a.amount, settings.value.approvals)
-    try {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(next))
-    } catch {
-      /* ignore */
-    }
+    if (mode.value === 'api') remote('PUT', '/settings', next)
+    else
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(next))
+      } catch {
+        /* ignore */
+      }
     audit('Updated finance settings', 'Finance Settings', '—', '—', 'Saved')
     touch()
   }
@@ -532,10 +638,12 @@ export function useFinance() {
   }
   function logExport(report: string, format: string) {
     audit('Exported report', 'Reports', report, '—', format)
+    remote('POST', '/reports/exports', { report, format })
     touch()
   }
 
   return {
+    mode, loadError, syncing, refresh, saveReconItems, syncAccountCreated, syncAccountStatus,
     ready, ds, version, load, touch, ledger, daily, role, user, settings, readAlerts,
     access, audit, mayApprove, canApprove: (a: Approval) => access.can(APPROVAL_SECTION[a.kind]) && canApprove(role.value, a, settings.value.approvals), decide,
     decideRefund, completeRefund, addExpense, decideExpense, payExpense, decideSchedule, executeSchedule, payInvoice, approveInvoice,

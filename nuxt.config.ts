@@ -61,6 +61,9 @@ export default defineNuxtConfig({
       // Prototype helper that shows the 2FA code on the admin sign-in screen.
       // MUST be false in production: NUXT_PUBLIC_ADMIN_DEMO_MODE=false
       adminDemoMode: true,
+      // Finance portal data: '' = live from the HelaMart API (sample data when there is no API), 'sample' = always sample.
+      // Set via env: NUXT_PUBLIC_FINANCE_DATA=sample
+      financeData: '',
     },
   },
 

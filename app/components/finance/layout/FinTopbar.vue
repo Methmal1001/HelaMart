@@ -3,6 +3,7 @@ import { fdatetime } from '~/lib/finance/format'
 import { addMonths, fyLabel, fyStart, monthEnd, today } from '~/lib/finance/dates'
 import { APPROVAL_LIMITS } from '~/data/finance/governance'
 import { routePermission } from '~/data/finance/access'
+import { setFinanceDataMode } from '~/services/finance/financeApi'
 import type { AppNotification } from '~/types/notifications'
 
 /** Top bar: menu, search, financial period, notifications, help and the (simulated) finance user and role. */
@@ -63,6 +64,15 @@ function openStaffNotification(n: AppNotification) {
   if (!n.read) void staffBell.markRead({ ids: [n.id] })
   if (n.link?.startsWith('/')) void navigateTo(n.link)
 }
+async function reloadLive() {
+  await fin.refresh()
+  if (fin.loadError.value) useFinanceUi().error(`Couldn't refresh: ${fin.loadError.value}`)
+  else useFinanceUi().info('Live figures refreshed')
+}
+function switchToLive() {
+  setFinanceDataMode('api')
+  location.reload()
+}
 function signOut() {
   menu.value = null
   void auth.logout()
@@ -74,6 +84,16 @@ const TONE: Record<string, string> = { bad: 'bg-fin-bad', warn: 'bg-[#D08A1E]', 
   <header class="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-fin-line bg-white/95 px-3 backdrop-blur sm:gap-3 sm:px-5">
     <button type="button" class="grid size-9 place-items-center rounded-lg text-fin-ink hover:bg-fin-bg lg:hidden" aria-label="Open menu" @click="emit('menu')"><FinIcon name="menu" /></button>
     <div class="min-w-0 flex-1"><FinGlobalSearch /></div>
+    <div class="hidden items-center gap-1 md:flex" data-testid="data-source">
+      <template v-if="fin.mode.value === 'api'">
+        <span class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#E8F5EE] px-2.5 text-xs font-bold text-fin-good" :title="'Live figures from the HelaMart API'"><span class="size-2 rounded-full bg-fin-good" :class="fin.syncing.value ? 'animate-pulse' : ''" />{{ fin.syncing.value ? 'Saving…' : 'Live' }}</span>
+        <button type="button" class="grid size-8 place-items-center rounded-lg text-fin-muted hover:bg-fin-bg" aria-label="Refresh live figures" title="Refresh live figures" @click="reloadLive"><FinIcon name="refresh" :size="15" /></button>
+      </template>
+      <template v-else>
+        <span class="inline-flex h-8 items-center rounded-lg bg-[#FDF3E4] px-2.5 text-xs font-bold text-fin-warn" title="Generated in this browser — not real figures">Sample data</span>
+        <button type="button" class="fin-btn-ghost h-8 px-2.5 text-xs" @click="switchToLive">Switch to live</button>
+      </template>
+    </div>
 
     <div class="relative" data-topmenu>
       <button type="button" class="fin-btn-ghost h-9 max-w-[15rem] px-2.5 sm:px-3" :aria-expanded="menu === 'period'" data-testid="period-selector" @click="toggle('period')">
