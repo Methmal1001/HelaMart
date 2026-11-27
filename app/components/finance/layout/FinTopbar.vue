@@ -3,6 +3,7 @@ import { fdatetime } from '~/lib/finance/format'
 import { addMonths, fyLabel, fyStart, monthEnd, today } from '~/lib/finance/dates'
 import { APPROVAL_LIMITS } from '~/data/finance/governance'
 import { routePermission } from '~/data/finance/access'
+import type { AppNotification } from '~/types/notifications'
 
 /** Top bar: menu, search, financial period, notifications, help and the (simulated) finance user and role. */
 const emit = defineEmits<{ menu: [] }>()
@@ -53,6 +54,15 @@ const visibleAlerts = computed(() => calc.alerts.value.filter((a) => {
   const p = routePermission(a.link.split('?')[0]!)
   return !p || access.can(p)
 }))
+// Staff notifications: the finance portal takes the sign-in bell, pop and popup too (it has no staff bell).
+const staffBell = useNotifications('staff')
+let stopStaffBell: (() => void) | null = null
+onMounted(() => (stopStaffBell = staffBell.watchCount('finance')))
+onBeforeUnmount(() => stopStaffBell?.())
+function openStaffNotification(n: AppNotification) {
+  if (!n.read) void staffBell.markRead({ ids: [n.id] })
+  if (n.link?.startsWith('/')) void navigateTo(n.link)
+}
 function signOut() {
   menu.value = null
   void auth.logout()
@@ -143,10 +153,12 @@ const TONE: Record<string, string> = { bad: 'bg-fin-bad', warn: 'bg-[#D08A1E]', 
         <div class="border-t border-fin-line p-2">
           <NuxtLink v-if="access.can('fin.team.manage')" to="/finance/team" class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-fin-bg" @click="menu = null"><FinIcon name="users" :size="15" />Team &amp; access</NuxtLink>
           <NuxtLink v-if="access.can('fin.settings.manage')" to="/finance/settings" class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-fin-bg" @click="menu = null"><FinIcon name="settings" :size="15" />Finance settings</NuxtLink>
-          <NuxtLink to="/admin" class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-fin-bg"><FinIcon name="shield-check" :size="15" />HelaMart admin</NuxtLink>
+          <NuxtLink to="/admin/account" class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-fin-bg" @click="menu = null"><FinIcon name="user" :size="15" />My account</NuxtLink>
+          <NuxtLink :to="adminReturn().path" class="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-fin-bg" @click="menu = null"><FinIcon name="arrow-left" :size="15" />Back to HelaMart Admin</NuxtLink>
           <button type="button" class="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm text-fin-bad hover:bg-fin-bg" data-testid="sign-out" @click="signOut"><FinIcon name="logout" :size="15" />Sign out</button>
         </div>
       </div>
     </div>
+    <NotificationPopup side="staff" owner="finance" @choose="openStaffNotification" @view-all="navigateTo('/admin/account?notifications=open')" />
   </header>
 </template>

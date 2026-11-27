@@ -6,10 +6,10 @@ const POLL_MS = 25000
 const pollers: Partial<Record<NotificationSide, { users: number; timer: ReturnType<typeof setInterval> | null }>> = {}
 const SOUND_KEY = 'helamart:bell-sound'
 const SIGN_IN_SOUND_KEY = 'helamart:bell-signin-sound'
-/** Seconds between strikes when the bell rings more than once (matches the shake in NotificationBell). */
+/** Length of the bell's shake at sign-in, in seconds (matches the animation in NotificationBell). */
 export const RING_GAP_S = 0.9
-/** Most strikes at sign-in, however many items are pending (the badge still shows the real count). */
-const MAX_RINGS = 8
+/** The "you have notifications" pop plays this long after the sign-in bell, once the bell has mostly rung out. */
+const POP_AFTER_MS = 1400
 
 /**
  * The bell's state for shoppers ("customer") or staff: the unread count (polled every 25 s, and when the tab comes back
@@ -27,8 +27,10 @@ export function useNotifications(side: NotificationSide) {
   const signedInAt = useState(`bell-signed-in-${side}`, () => 0)
   /** Briefly true while the bell shakes. */
   const ringing = useState(`bell-${side}-ringing`, () => false)
-  /** How many times the bell shakes while `ringing` (one per pending item at sign-in, 1 to MAX_RINGS). */
+  /** How many times the bell shakes while `ringing` (once at sign-in). */
   const rings = useState(`bell-${side}-rings`, () => 1)
+  /** The sign-in popup ("you have N unread"), shown by the bell — or page — that took the sign-in (owner). */
+  const popup = useState<{ owner: string; unread: number; urgent: number; at: number } | null>(`bell-${side}-popup`, () => null)
 
   const access = side === 'customer'
     ? (() => {
@@ -111,7 +113,8 @@ export function useNotifications(side: NotificationSide) {
   }
 
   /** Start polling while a bell is on screen; returns the stop function. */
-  function watchCount() {
+  /** `owner` names who shows the sign-in popup (each bell passes its own id; pages without a bell pass theirs). */
+  function watchCount(owner = 'bell') {
     if (import.meta.server) return () => {}
     try {
       if (side === 'staff') sound.value = localStorage.getItem(SOUND_KEY) === '1'
@@ -127,18 +130,25 @@ export function useNotifications(side: NotificationSide) {
       document.addEventListener('visibilitychange', refreshCount)
     }
     const stopReady = watch(access.ready, (r) => (r ? void refreshCount() : ((count.value = { unread: 0, urgent: 0 }), (list.value = null))))
-    // Just signed in: ring once per pending (unread) item, up to MAX_RINGS, or once when there are none
-    // (the first bell on the page takes it; the flag is cleared straight away).
+    // Just signed in: the bell rings once for everyone. Then, if there are unread notifications,
+    // a different "pop" sound follows once the bell has rung out. (The first bell on the page takes it;
+    // the flag is cleared straight away.)
     const stopSignIn = watch(signedInAt, async (at) => {
       if (!at) return
       signedInAt.value = 0
       if (Date.now() - at > 20000) return
-      await refreshCount()
-      const n = Math.min(Math.max(count.value.unread, 1), MAX_RINGS)
-      if (signInSound.value) bellTone(n)
-      rings.value = n
+      const startedAt = Date.now()
+      if (signInSound.value) bellTone()
+      rings.value = 1
       ringing.value = true
-      setTimeout(() => (ringing.value = false), n * RING_GAP_S * 1000 + 300)
+      setTimeout(() => (ringing.value = false), RING_GAP_S * 1000 + 300)
+      await refreshCount()
+      if (count.value.unread > 0) {
+        setTimeout(() => {
+          if (signInSound.value) popTone()
+          popup.value = { owner, unread: count.value.unread, urgent: count.value.urgent, at: Date.now() }
+        }, Math.max(0, POP_AFTER_MS - (Date.now() - startedAt)))
+      }
     }, { immediate: true })
     return () => {
       stopReady()
@@ -151,7 +161,34 @@ export function useNotifications(side: NotificationSide) {
     }
   }
 
-  return { count, list, settings, loading, category, sound, signInSound, ringing, rings, ready: access.ready, load, markRead, refreshCount, loadSettings, saveSettings, setSound, setSignInSound, watchCount }
+  return { count, list, settings, loading, category, sound, signInSound, ringing, rings, popup, ready: access.ready, load, markRead, refreshCount, loadSettings, saveSettings, setSound, setSignInSound, watchCount }
+}
+
+/**
+ * "You have notifications": two short, bright rising pops — clearly different from the long, ringing
+ * sign-in bell (quick pitch glide, fast decay, no overtones ringing out).
+ */
+function popTone() {
+  try {
+    const ctx = new AudioContext()
+    for (const [i, from, to] of [[0, 660, 990], [1, 880, 1320]] as const) {
+      const t0 = ctx.currentTime + i * 0.13
+      const o = ctx.createOscillator()
+      const g = ctx.createGain()
+      o.type = 'triangle'
+      o.frequency.setValueAtTime(from, t0)
+      o.frequency.exponentialRampToValueAtTime(to, t0 + 0.07)
+      g.gain.setValueAtTime(0.0001, t0)
+      g.gain.exponentialRampToValueAtTime(0.2, t0 + 0.012)
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16)
+      o.connect(g).connect(ctx.destination)
+      o.start(t0)
+      o.stop(t0 + 0.18)
+    }
+    setTimeout(() => ctx.close(), 700)
+  } catch {
+    /* no audio */
+  }
 }
 
 /** A bell: a struck tone with overtones that rings out, struck `times` times RING_GAP_S apart (signing in). */

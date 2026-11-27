@@ -23,6 +23,9 @@ watch(() => route.fullPath, () => (mobileOpen.value = false))
 
 interface NavItem { to: string; label: string; icon: IconName; perm?: Permission; superAdminOnly?: boolean; disabled?: boolean; finance?: 'any' | 'team' }
 const finAccess = useFinanceAccess()
+/** "Back to Finance Portal": the finance page this person came from (or the portal's start). */
+const finBack = ref(financeReturn())
+watch(() => route.fullPath, () => (finBack.value = financeReturn()))
 const PLATFORM_NAV: { label: string; items: NavItem[] }[] = [
   {
     label: 'Overview',
@@ -185,6 +188,15 @@ const orgLabel = computed(() => {
         <span class="chip bg-hela-green-50 text-hela-green"><AppIcon name="lock" :size="12" />Secure session</span>
         <span v-if="auth.user.value" class="hidden min-w-0 truncate text-xs text-muted sm:inline"><b class="text-ink">{{ auth.user.value.roleName }}</b> · {{ orgLabel }}</span>
         <div class="ml-auto flex items-center gap-2">
+          <NuxtLink
+            v-if="finAccess.hasAccess.value"
+            :to="finBack.path"
+            class="btn-ghost h-9 px-3 text-xs"
+            :title="`Back to Finance Portal · ${finBack.label}`"
+            data-testid="back-to-finance"
+          >
+            <AppIcon name="arrow-left" :size="15" /><span class="hidden sm:inline">Back to Finance Portal</span><span class="hidden text-muted md:inline">· {{ finBack.label }}</span>
+          </NuxtLink>
           <NotificationBell side="staff" surface="plain" />
           <a href="/" target="_blank" rel="noopener noreferrer" class="btn-ghost h-9 px-3 text-xs"><AppIcon name="store" :size="15" /><span class="hidden sm:inline">View storefront</span></a>
           <NuxtLink v-if="auth.user.value" to="/admin/account" class="rounded-full" aria-label="My account">

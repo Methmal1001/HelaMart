@@ -30,7 +30,16 @@ const tabs = computed(() => {
 })
 
 let stop: (() => void) | null = null
-onMounted(() => (stop = bell.watchCount()))
+/** This bell's id: the bell that takes a sign-in shows its popup (pages with two bells show it once). */
+const uid = `bell-${useId()}`
+onMounted(() => {
+  stop = bell.watchCount(uid)
+  // Arriving with ?notifications=open (e.g. "See all" from the finance portal) opens the list.
+  if (useRoute().query.notifications === 'open') void toggle()
+})
+function openList() {
+  if (!open.value) void toggle()
+}
 onBeforeUnmount(() => stop?.())
 
 async function toggle() {
@@ -189,7 +198,7 @@ const badge = computed(() => (bell.count.value.unread > 99 ? '99+' : String(bell
             </ul>
             <label class="mt-3 flex cursor-pointer items-start gap-3 rounded-xl bg-white p-3 ring-1 ring-line">
               <input type="checkbox" class="mt-0.5 size-4 accent-hela-green" :checked="bell.signInSound.value" data-testid="bell-signin-sound" @change="bell.setSignInSound(!bell.signInSound.value)">
-              <span><b class="block text-sm text-ink">Bell tone when I sign in</b><span class="text-xs text-muted">Rings on this device each time you sign in: once for each unread notification (up to 8), or once if there are none.</span></span>
+              <span><b class="block text-sm text-ink">Bell tone when I sign in</b><span class="text-xs text-muted">Rings once on this device each time you sign in, followed by a short pop if you have unread notifications.</span></span>
             </label>
             <label v-if="side === 'staff'" class="mt-1.5 flex cursor-pointer items-start gap-3 rounded-xl bg-white p-3 ring-1 ring-line">
               <input type="checkbox" class="mt-0.5 size-4 accent-hela-green" :checked="bell.sound.value" data-testid="bell-sound" @change="bell.setSound(!bell.sound.value)">
@@ -199,6 +208,7 @@ const badge = computed(() => (bell.count.value.unread > 99 ? '99+' : String(bell
         </div>
       </section>
     </Transition>
+    <NotificationPopup :side="side" :owner="uid" @choose="choose" @view-all="openList" />
   </div>
 </template>
 

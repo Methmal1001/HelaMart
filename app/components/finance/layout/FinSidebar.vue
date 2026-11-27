@@ -7,6 +7,11 @@ const mobileOpen = defineModel<boolean>('mobileOpen', { default: false })
 const route = useRoute()
 const fin = useFinance()
 const access = useFinanceAccess()
+const auth = useAdminAuth()
+/** Every head-office account has an admin side (at least My account and Tasks). */
+const hasAdmin = computed(() => access.isPlatformStaff.value && !!auth.user.value)
+const back = ref(adminReturn())
+watch(() => route.fullPath, () => (back.value = adminReturn()))
 /** Only the sections this person may open. */
 const groups = computed(() => FIN_NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.perm || access.can(i.perm)) })).filter((g) => g.items.length))
 const isActive = (to: string) => (to === '/finance' ? route.path === '/finance' : route.path === to || route.path.startsWith(`${to}/`))
@@ -29,6 +34,20 @@ watch(() => route.fullPath, () => (mobileOpen.value = false))
           <p class="truncate text-[0.65rem] text-white/55">Enterprise finance portal</p>
         </div>
         <button type="button" class="ml-auto grid size-8 place-items-center rounded-lg text-white/70 hover:bg-white/10 lg:hidden" aria-label="Close menu" @click="mobileOpen = false"><FinIcon name="x" /></button>
+      </div>
+      <div v-if="hasAdmin" class="shrink-0 border-b border-white/10 px-2.5 py-2.5">
+        <NuxtLink
+          :to="back.path"
+          class="flex h-10 items-center gap-2.5 rounded-lg bg-white/8 px-2.5 text-[0.82rem] font-semibold text-white ring-1 ring-white/10 transition hover:bg-white/14"
+          :title="collapsed && !mobileOpen ? `Back to HelaMart Admin · ${back.label}` : undefined"
+          data-testid="back-to-admin"
+        >
+          <FinIcon name="arrow-left" :size="17" class="shrink-0 text-[#7FD1C7]" />
+          <span v-if="!collapsed || mobileOpen" class="min-w-0 leading-tight">
+            <span class="block truncate">Back to HelaMart Admin</span>
+            <span class="block truncate text-[0.65rem] font-medium text-white/55">{{ back.label }}</span>
+          </span>
+        </NuxtLink>
       </div>
       <nav class="min-h-0 flex-1 overflow-y-auto px-2.5 py-3">
         <div v-for="g in groups" :key="g.label" class="mb-3">

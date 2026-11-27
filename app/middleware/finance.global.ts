@@ -6,8 +6,13 @@ import { FIN_NAV } from '~/lib/finance/nav'
  * back-office account; the Super Admin has full access, everyone else only the sections they
  * were granted in Finance → Team & Access. Does nothing for the store or /admin.
  */
-export default defineNuxtRouteMiddleware(async (to) => {
-  if (import.meta.server || !to.path.startsWith('/finance')) return
+export default defineNuxtRouteMiddleware(async (to, from) => {
+  if (import.meta.server) return
+  // Leaving finance for an admin page: remember it for "Back to Finance Portal".
+  if (to.path.startsWith('/admin') && from.path.startsWith('/finance') && from.path !== '/finance/forbidden') rememberFinanceReturn(from.fullPath)
+  if (!to.path.startsWith('/finance')) return
+  // Coming from an admin page: remember it for "Back to HelaMart Admin".
+  if (from.path.startsWith('/admin') && !['/admin/login', '/admin/forbidden'].includes(from.path)) rememberAdminReturn(from.fullPath)
   const auth = useAdminAuth()
   await auth.restore()
   if (!auth.isAuthenticated.value) return navigateTo({ path: '/admin/login', query: { redirect: to.fullPath } })
