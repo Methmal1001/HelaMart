@@ -26,10 +26,14 @@ let demoTimer: ReturnType<typeof setInterval> | null = null
 
 const rules = computed(() => staffPasswordRules(sessionPolicy().passwordMinLength, email.value).map((r) => ({ ...r, ok: r.test(newPassword.value) })))
 
-/** Only ever redirect inside the admin area (prevents open redirects). */
+/** Only ever redirect inside the back office — admin or the finance portal (prevents open redirects). */
 function safeRedirect() {
   const r = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-  return r.startsWith('/admin') && !r.startsWith('//') && !r.startsWith('/admin/login') ? r : '/admin'
+  const inBackOffice = r.startsWith('/admin') || r === '/finance' || r.startsWith('/finance/') || r.startsWith('/finance?')
+  if (inBackOffice && !r.startsWith('//') && !r.startsWith('/admin/login')) return r
+  // Finance team members who aren't the Super Admin land in the finance portal.
+  const fin = useFinanceAccess()
+  return fin.hasAccess.value && !fin.isSuperAdmin.value ? '/finance' : '/admin'
 }
 
 onMounted(async () => {

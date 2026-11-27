@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AppNotification, NotificationSide } from '~/types/notifications'
+import { RING_GAP_S } from '~/composables/useNotifications'
 
 /**
  * The bell: unread count (urgent shows red), a list with category tabs, mark-as-read, and which categories to turn
@@ -112,7 +113,7 @@ const badge = computed(() => (bell.count.value.unread > 99 ? '99+' : String(bell
       data-testid="bell-button"
       @click="toggle"
     >
-      <AppIcon name="bell" :size="surface === 'hud' ? 19 : 17" :class="bell.ringing.value ? 'bell-ring' : ''" />
+      <AppIcon name="bell" :size="surface === 'hud' ? 19 : 17" :class="bell.ringing.value ? 'bell-ring' : ''" :style="bell.ringing.value ? { '--rings': bell.rings.value, '--ring-gap': `${RING_GAP_S}s` } : undefined" />
       <span
         v-if="bell.count.value.unread"
         class="absolute -top-1.5 -right-1.5 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[0.65rem] font-extrabold text-white ring-2 ring-white"
@@ -188,7 +189,7 @@ const badge = computed(() => (bell.count.value.unread > 99 ? '99+' : String(bell
             </ul>
             <label class="mt-3 flex cursor-pointer items-start gap-3 rounded-xl bg-white p-3 ring-1 ring-line">
               <input type="checkbox" class="mt-0.5 size-4 accent-hela-green" :checked="bell.signInSound.value" data-testid="bell-signin-sound" @change="bell.setSignInSound(!bell.signInSound.value)">
-              <span><b class="block text-sm text-ink">Bell tone when I sign in</b><span class="text-xs text-muted">Rings once on this device each time you sign in.</span></span>
+              <span><b class="block text-sm text-ink">Bell tone when I sign in</b><span class="text-xs text-muted">Rings on this device each time you sign in: once for each unread notification (up to 8), or once if there are none.</span></span>
             </label>
             <label v-if="side === 'staff'" class="mt-1.5 flex cursor-pointer items-start gap-3 rounded-xl bg-white p-3 ring-1 ring-line">
               <input type="checkbox" class="mt-0.5 size-4 accent-hela-green" :checked="bell.sound.value" data-testid="bell-sound" @change="bell.setSound(!bell.sound.value)">
@@ -202,9 +203,9 @@ const badge = computed(() => (bell.count.value.unread > 99 ? '99+' : String(bell
 </template>
 
 <style scoped>
-/* A short swing, like a bell being struck (signing in). */
+/* A short swing, like a bell being struck (signing in): once per strike. */
 .bell-ring {
-  animation: bell-ring 1.1s ease-in-out;
+  animation: bell-ring var(--ring-gap, 0.9s) ease-in-out var(--rings, 1);
   transform-origin: 50% 10%;
 }
 @keyframes bell-ring {

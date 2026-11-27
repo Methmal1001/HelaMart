@@ -92,6 +92,9 @@ export default defineNuxtConfig({
       },
     },
     '/admin': { ssr: false, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' } },
+    // Finance portal (frontend prototype on in-browser sample data): client-rendered, never cached or indexed.
+    '/finance/**': { ssr: false, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' } },
+    '/finance': { ssr: false, headers: { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' } },
   },
 
   // A strict Content-Security-Policy in production builds (dev needs inline/eval for HMR).

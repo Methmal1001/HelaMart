@@ -146,3 +146,50 @@
   font-size: 0.75rem;
   pointer-events: none;
 }
+
+/* ------------------------------------------------------------------ finance portal (/finance) */
+@theme {
+  --color-fin-navy: #0f2a4a;
+  --color-fin-navy-700: #1b3d66;
+  --color-fin-blue: #2b5cb8;
+  --color-fin-blue-50: #edf2fb;
+  --color-fin-teal: #0e9384;
+  --color-fin-teal-50: #e6f5f3;
+  --color-fin-bg: #f4f6f9;
+  --color-fin-line: #e2e7ee;
+  --color-fin-ink: #0f1b2d;
+  --color-fin-muted: #5b6b80;
+  --color-fin-good: #157347;
+  --color-fin-warn: #a5570a;
+  --color-fin-bad: #b42318;
+  --shadow-fin: 0 1px 2px rgb(15 27 45 / 0.05), 0 4px 14px -6px rgb(15 27 45 / 0.1);
+}
+@utility fin-card {
+  @apply rounded-xl border border-fin-line bg-white shadow-fin;
+}
+@utility fin-btn {
+  @apply inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-sm font-semibold whitespace-nowrap transition select-none disabled:cursor-not-allowed disabled:opacity-45;
+}
+@utility fin-btn-primary {
+  @apply fin-btn bg-fin-navy text-white hover:bg-fin-navy-700;
+}
+@utility fin-btn-teal {
+  @apply fin-btn bg-fin-teal text-white hover:bg-[#0b7a6e];
+}
+@utility fin-btn-ghost {
+  @apply fin-btn border border-fin-line bg-white text-fin-ink hover:bg-fin-bg;
+}
+@utility fin-btn-danger {
+  @apply fin-btn bg-fin-bad text-white hover:bg-[#912018];
+}
+@utility fin-field {
+  @apply h-9 w-full rounded-lg border border-fin-line bg-white px-3 text-sm text-fin-ink placeholder:text-fin-muted/70 focus:border-fin-blue focus:ring-2 focus:ring-fin-blue/20 focus:outline-none disabled:bg-fin-bg disabled:text-fin-muted;
+}
+@utility fin-label {
+  @apply mb-1 block text-xs font-semibold text-fin-ink;
+}
+.fin-root :focus-visible {
+  outline: 2px solid #2b5cb8;
+  outline-offset: 2px;
+  border-radius: 6px;
+}

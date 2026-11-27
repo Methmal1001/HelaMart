@@ -21,7 +21,8 @@ async function stopManaging() {
 const mobileOpen = ref(false)
 watch(() => route.fullPath, () => (mobileOpen.value = false))
 
-interface NavItem { to: string; label: string; icon: IconName; perm?: Permission; superAdminOnly?: boolean; disabled?: boolean }
+interface NavItem { to: string; label: string; icon: IconName; perm?: Permission; superAdminOnly?: boolean; disabled?: boolean; finance?: 'any' | 'team' }
+const finAccess = useFinanceAccess()
 const PLATFORM_NAV: { label: string; items: NavItem[] }[] = [
   {
     label: 'Overview',
@@ -30,6 +31,8 @@ const PLATFORM_NAV: { label: string; items: NavItem[] }[] = [
       { to: '/admin/reports', label: 'Reports assistant', icon: 'list', perm: 'platform.dashboard' },
       { to: '/admin/commission', label: 'Commission', icon: 'tag', perm: 'platform.finance' },
       { to: '/admin/disputes', label: 'Return disputes', icon: 'refresh', perm: 'platform.disputes' },
+      { to: '/finance', label: 'Finance portal', icon: 'cash', finance: 'any' },
+      { to: '/finance/team', label: 'Finance team & access', icon: 'users', finance: 'team' },
     ],
   },
   {
@@ -100,6 +103,8 @@ const nav = computed(() =>
       ...g,
       items: g.items
         .filter((i) => (!i.perm || auth.can(i.perm)))
+        // HelaMart Finance: the Super Admin and people granted finance access (team page: those who manage it).
+        .filter((i) => !i.finance || (i.finance === 'any' ? finAccess.hasAccess.value : finAccess.can('fin.team.manage')))
         .map((i) => ({ ...i, disabled: !!i.superAdminOnly && auth.user.value?.roleId !== ROLE_IDS.superAdmin })),
     }))
     .filter((g) => g.items.length),

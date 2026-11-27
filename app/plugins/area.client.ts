@@ -17,7 +17,7 @@ export default defineNuxtPlugin(() => {
   const stores = useStoreSelection()
   const { show } = useToasts()
   const router = useRouter()
-  const onStorefront = () => !router.currentRoute.value.path.startsWith('/admin')
+  const onStorefront = () => !['/admin', '/finance'].some((p) => router.currentRoute.value.path.startsWith(p))
 
   /** Best guess when nothing has been chosen: the town of the branch being shopped at. */
   function fromChosenBranch(): ShopperLocation | null {

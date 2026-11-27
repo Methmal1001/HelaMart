@@ -14,6 +14,8 @@ import { base64UrlDecode, base64UrlEncode } from '~/utils/jwt'
 
 type Status = 'unknown' | 'anonymous' | 'authenticated'
 const COOKIE = 'helamart_admin'
+/** Back-office areas sharing the staff session (admin and the finance portal) — never the storefront. */
+const BACK_OFFICE_PATHS = ['/admin', '/finance']
 const SKEW = 60 * 1000
 
 let tokens: AdminTokens | null = null
@@ -65,11 +67,11 @@ function readCookie(): AdminTokens | null {
 function writeCookie(t: AdminTokens) {
   const secure = location.protocol === 'https:' ? '; Secure' : ''
   // No Max-Age: an admin session never survives closing the browser.
-  document.cookie = `${COOKIE}=${base64UrlEncode(JSON.stringify(t))}; Path=/admin; SameSite=Strict${secure}`
+  for (const path of BACK_OFFICE_PATHS) document.cookie = `${COOKIE}=${base64UrlEncode(JSON.stringify(t))}; Path=${path}; SameSite=Strict${secure}`
 }
 
 function clearCookie() {
-  document.cookie = `${COOKIE}=; Path=/admin; SameSite=Strict; Max-Age=0`
+  for (const path of BACK_OFFICE_PATHS) document.cookie = `${COOKIE}=; Path=${path}; SameSite=Strict; Max-Age=0`
 }
 
 // ------------------------------------------------------------------ session lifecycle
@@ -104,7 +106,7 @@ function end(reason = '', broadcast = true) {
   stepUpResolver = null
   s.stepUp.value = null
   if (broadcast) channel?.postMessage({ type: 'logout', reason })
-  if (location.pathname.startsWith('/admin') && location.pathname !== '/admin/login') {
+  if (BACK_OFFICE_PATHS.some((p) => location.pathname.startsWith(p)) && location.pathname !== '/admin/login') {
     void navigateTo({ path: '/admin/login', query: { redirect: location.pathname } })
   }
 }

@@ -6,6 +6,10 @@ const POLL_MS = 25000
 const pollers: Partial<Record<NotificationSide, { users: number; timer: ReturnType<typeof setInterval> | null }>> = {}
 const SOUND_KEY = 'helamart:bell-sound'
 const SIGN_IN_SOUND_KEY = 'helamart:bell-signin-sound'
+/** Seconds between strikes when the bell rings more than once (matches the shake in NotificationBell). */
+export const RING_GAP_S = 0.9
+/** Most strikes at sign-in, however many items are pending (the badge still shows the real count). */
+const MAX_RINGS = 8
 
 /**
  * The bell's state for shoppers ("customer") or staff: the unread count (polled every 25 s, and when the tab comes back
@@ -23,6 +27,8 @@ export function useNotifications(side: NotificationSide) {
   const signedInAt = useState(`bell-signed-in-${side}`, () => 0)
   /** Briefly true while the bell shakes. */
   const ringing = useState(`bell-${side}-ringing`, () => false)
+  /** How many times the bell shakes while `ringing` (one per pending item at sign-in, 1 to MAX_RINGS). */
+  const rings = useState(`bell-${side}-rings`, () => 1)
 
   const access = side === 'customer'
     ? (() => {
@@ -121,15 +127,18 @@ export function useNotifications(side: NotificationSide) {
       document.addEventListener('visibilitychange', refreshCount)
     }
     const stopReady = watch(access.ready, (r) => (r ? void refreshCount() : ((count.value = { unread: 0, urgent: 0 }), (list.value = null))))
-    // Just signed in: ring once (the first bell on the page takes it; the flag is cleared straight away).
-    const stopSignIn = watch(signedInAt, (at) => {
+    // Just signed in: ring once per pending (unread) item, up to MAX_RINGS, or once when there are none
+    // (the first bell on the page takes it; the flag is cleared straight away).
+    const stopSignIn = watch(signedInAt, async (at) => {
       if (!at) return
       signedInAt.value = 0
       if (Date.now() - at > 20000) return
-      if (signInSound.value) bellTone()
+      await refreshCount()
+      const n = Math.min(Math.max(count.value.unread, 1), MAX_RINGS)
+      if (signInSound.value) bellTone(n)
+      rings.value = n
       ringing.value = true
-      setTimeout(() => (ringing.value = false), 1200)
-      void refreshCount()
+      setTimeout(() => (ringing.value = false), n * RING_GAP_S * 1000 + 300)
     }, { immediate: true })
     return () => {
       stopReady()
@@ -142,27 +151,29 @@ export function useNotifications(side: NotificationSide) {
     }
   }
 
-  return { count, list, settings, loading, category, sound, signInSound, ringing, ready: access.ready, load, markRead, refreshCount, loadSettings, saveSettings, setSound, setSignInSound, watchCount }
+  return { count, list, settings, loading, category, sound, signInSound, ringing, rings, ready: access.ready, load, markRead, refreshCount, loadSettings, saveSettings, setSound, setSignInSound, watchCount }
 }
 
-/** A bell: a struck tone with overtones that rings out (signing in). */
-function bellTone() {
+/** A bell: a struck tone with overtones that rings out, struck `times` times RING_GAP_S apart (signing in). */
+function bellTone(times = 1) {
   try {
     const ctx = new AudioContext()
-    const t0 = ctx.currentTime
-    for (const [freq, level, decay] of [[1046.5, 0.22, 1.6], [2093, 0.08, 1.0], [2637, 0.05, 0.7], [1318.5, 0.07, 1.2]] as const) {
-      const o = ctx.createOscillator()
-      const g = ctx.createGain()
-      o.type = 'sine'
-      o.frequency.value = freq
-      g.gain.setValueAtTime(0.0001, t0)
-      g.gain.exponentialRampToValueAtTime(level, t0 + 0.01)
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay)
-      o.connect(g).connect(ctx.destination)
-      o.start(t0)
-      o.stop(t0 + decay + 0.05)
+    for (let i = 0; i < times; i++) {
+      const t0 = ctx.currentTime + i * RING_GAP_S
+      for (const [freq, level, decay] of [[1046.5, 0.22, 1.6], [2093, 0.08, 1.0], [2637, 0.05, 0.7], [1318.5, 0.07, 1.2]] as const) {
+        const o = ctx.createOscillator()
+        const g = ctx.createGain()
+        o.type = 'sine'
+        o.frequency.value = freq
+        g.gain.setValueAtTime(0.0001, t0)
+        g.gain.exponentialRampToValueAtTime(level, t0 + 0.01)
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay)
+        o.connect(g).connect(ctx.destination)
+        o.start(t0)
+        o.stop(t0 + decay + 0.05)
+      }
     }
-    setTimeout(() => ctx.close(), 2000)
+    setTimeout(() => ctx.close(), (times - 1) * RING_GAP_S * 1000 + 2000)
   } catch {
     /* no audio */
   }

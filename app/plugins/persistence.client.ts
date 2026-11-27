@@ -21,7 +21,7 @@ export default defineNuxtPlugin(() => {
     if (savedAvatar && !avatar.value) avatar.value = savedAvatar
     quality.value = readStorage(STORAGE_KEYS.quality, isQualityLevel) ?? suggestQuality()
     // Storefront pages show the chosen supermarket's own catalogue (prices, photos, stock).
-    if (!stores.choice.value && !router.currentRoute.value.path.startsWith('/admin')) stores.refresh()
+    if (!stores.choice.value && !['/admin', '/finance'].some((p) => router.currentRoute.value.path.startsWith(p))) stores.refresh()
 
     watch(lines, (v) => writeStorage(STORAGE_KEYS.cart, v), { deep: true })
     watch(avatar, (v) => v && writeStorage(STORAGE_KEYS.avatar, v))
