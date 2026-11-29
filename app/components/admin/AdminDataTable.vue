@@ -13,10 +13,18 @@ const props = withDefaults(
     emptyText?: string
     clickable?: boolean
     initialSort?: { key: string; dir: 'asc' | 'desc' }
+    serverSide?: boolean
+    currentPage?: number
+    totalCount?: number
   }>(),
-  { searchPlaceholder: 'Search…', pageSize: 12, loading: false, emptyText: 'Nothing here yet.', clickable: false },
+  { searchPlaceholder: 'Search…', pageSize: 12, loading: false, emptyText: 'Nothing here yet.', clickable: false, serverSide: false, currentPage: 1 },
 )
-const emit = defineEmits<{ rowClick: [row: T] }>()
+const emit = defineEmits<{
+  rowClick: [row: T]
+  searchChange: [value: string]
+  pageChange: [value: number]
+  sortChange: [value: { key: string; dir: 'asc' | 'desc' } | null]
+}>()
 
 const query = ref('')
 const sort = ref(props.initialSort ?? null)
@@ -25,6 +33,7 @@ const page = ref(1)
 const valueOf = (row: T, col: Column) => (col.value ? col.value(row) : row[col.key])
 
 const filtered = computed(() => {
+  if (props.serverSide) return props.rows
   const q = query.value.trim().toLowerCase()
   let list = props.rows
   if (q) list = list.filter((r) => props.columns.some((c) => String(valueOf(r, c) ?? '').toLowerCase().includes(q)))
@@ -41,13 +50,24 @@ const filtered = computed(() => {
   }
   return list
 })
-const pages = computed(() => Math.max(1, Math.ceil(filtered.value.length / props.pageSize)))
-const visible = computed(() => filtered.value.slice((page.value - 1) * props.pageSize, page.value * props.pageSize))
+const pages = computed(() => Math.max(1, Math.ceil((props.serverSide ? props.totalCount ?? props.rows.length : filtered.value.length) / props.pageSize)))
+const visible = computed(() => props.serverSide ? props.rows : filtered.value.slice((page.value - 1) * props.pageSize, page.value * props.pageSize))
+const activePage = computed(() => props.serverSide ? props.currentPage : page.value)
 watch([query, () => props.rows.length], () => (page.value = 1))
+watch(query, (value) => {
+  if (props.serverSide) emit('searchChange', value)
+})
 
 function toggleSort(col: Column) {
   if (!col.sortable) return
-  sort.value = sort.value?.key === col.key ? { key: col.key, dir: sort.value.dir === 'asc' ? 'desc' : 'asc' } : { key: col.key, dir: 'asc' }
+  const next = sort.value?.key === col.key ? { key: col.key, dir: sort.value.dir === 'asc' ? 'desc' as const : 'asc' as const } : { key: col.key, dir: 'asc' as const }
+  sort.value = next
+  if (props.serverSide) emit('sortChange', next)
+}
+
+function changePage(next: number) {
+  if (props.serverSide) emit('pageChange', next)
+  else page.value = next
 }
 </script>
 
@@ -106,13 +126,13 @@ function toggleSort(col: Column) {
       </table>
     </div>
     <div class="flex items-center justify-between gap-2 border-t border-line px-4 py-2.5 text-xs text-muted">
-      <span>{{ filtered.length }} {{ filtered.length === 1 ? 'record' : 'records' }}</span>
+      <span>{{ props.serverSide ? props.totalCount ?? filtered.length : filtered.length }} {{ (props.serverSide ? props.totalCount ?? filtered.length : filtered.length) === 1 ? 'record' : 'records' }}</span>
       <div v-if="pages > 1" class="flex items-center gap-1">
-        <button type="button" class="btn-ghost h-8 px-2.5 text-xs" :disabled="page === 1" aria-label="Previous page" @click="page--">
+      <button type="button" class="btn-ghost h-8 px-2.5 text-xs" :disabled="activePage === 1" aria-label="Previous page" @click="changePage(activePage - 1)">
           <AppIcon name="arrow-left" :size="14" />
         </button>
-        <span class="px-2 tabular-nums">Page {{ page }} of {{ pages }}</span>
-        <button type="button" class="btn-ghost h-8 px-2.5 text-xs" :disabled="page === pages" aria-label="Next page" @click="page++">
+      <span class="px-2 tabular-nums">Page {{ activePage }} of {{ pages }}</span>
+      <button type="button" class="btn-ghost h-8 px-2.5 text-xs" :disabled="activePage === pages" aria-label="Next page" @click="changePage(activePage + 1)">
           <AppIcon name="arrow-right" :size="14" />
         </button>
       </div>

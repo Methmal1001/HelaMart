@@ -17,12 +17,12 @@ export function backendEnabled() {
 }
 
 export interface ApiOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   /** Sent as JSON, or as multipart form data when it is a FormData (image uploads). */
   body?: unknown
   /** Access token for protected endpoints (`Authorization: Bearer …`). */
   token?: string | null
-  query?: Record<string, string | number | undefined | null>
+  query?: Record<string, string | number | boolean | undefined | null>
   /** Abort after this long (default 15 s). */
   timeoutMs?: number
   /** Lets the caller cancel the request (e.g. a "Stop" button); it then fails with code ABORTED. */
@@ -83,8 +83,21 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
 /** A protected image (e.g. a return photo) as an object URL for an <img>. Revoke it when done. */
 export async function apiImage(path: string, token: string): Promise<string> {
   const base = useRuntimeConfig().public.apiBase.replace(/\/+$/, '')
-  const res = await fetch(`${base}${path}`, { headers: { Authorization: `Bearer ${token}` } })
-  if (!res.ok) throw new ApiError(res.status, 'The photo couldn’t be loaded.')
+  const apiOrigin = new URL(base, typeof window === 'undefined' ? 'http://localhost' : window.location.href).origin
+  const imageUrl = /^https?:\/\//i.test(path) ? new URL(path) : new URL(`${base}${path}`, typeof window === 'undefined' ? 'http://localhost' : window.location.href)
+  if (imageUrl.origin !== apiOrigin) throw new ApiError(400, 'The product image URL is outside the HelaMart API.')
+  const url = imageUrl.href
+  const res = await fetch(url, { headers: { Accept: 'image/*', Authorization: `Bearer ${token}` } })
+  if (!res.ok) {
+    const text = await res.text()
+    let data: Partial<ApiErrorBody> = {}
+    try {
+      data = text ? JSON.parse(text) as Partial<ApiErrorBody> : {}
+    } catch {
+      // Use the status-based message for non-JSON proxy and server responses.
+    }
+    throw new ApiError(data.status ?? res.status, data.message || 'The photo couldn’t be loaded.', data.code)
+  }
   return URL.createObjectURL(await res.blob())
 }
 

@@ -42,6 +42,7 @@ const PLATFORM_NAV: { label: string; items: NavItem[] }[] = [
     label: 'Supermarkets',
     items: [
       { to: '/admin/supermarkets', label: 'Supermarkets', icon: 'store', perm: 'tenants.view' },
+      { to: '/admin/product-catalog', label: 'Product Catalog', icon: 'package', perm: 'platform.dashboard', superAdminOnly: true },
       { to: '/admin/supermarket-admins', label: 'Supermarket admins', icon: 'shield', perm: 'tenants.view' },
       { to: '/admin/branding-approvals', label: 'Branding approvals', icon: 'sparkle', perm: 'tenants.view' },
       { to: '/admin/banners', label: 'Homepage banners', icon: 'gift', perm: 'platform.banners.manage' },
