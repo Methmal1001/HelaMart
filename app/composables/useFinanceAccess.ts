@@ -196,7 +196,7 @@ export function useFinanceAccess() {
     if (!manageable(m)) return `You can't remove ${m.name}.`
     if (live()) {
       try {
-        await auth.call((t) => command(t, 'DELETE', `/team/members/${encodeURIComponent(id)}`))
+        await auth.call((t) => command(t, 'POST', `/team/members/${encodeURIComponent(id)}/delete`))
         await loadTeam()
         return ''
       } catch (e) {

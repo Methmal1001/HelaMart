@@ -14,7 +14,7 @@ export const nowIso = () => new Date().toISOString()
 export const money = (c: number) => `Rs. ${(c / 100).toLocaleString('en-LK', { minimumFractionDigits: 2 })}`
 
 const get = <T>(token: string, path: string, query?: Record<string, string | number | undefined>) => api<T>(path, { token, query })
-const send = <T>(token: string, method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) => api<T>(path, { method, token, body })
+const send = <T>(token: string, method: 'POST' | 'PUT', path: string, body?: unknown) => api<T>(path, { method, token, body })
 const id = (v: string) => encodeURIComponent(v)
 export { get as apiGet, send as apiSend, id as encodeId }
 
@@ -101,7 +101,7 @@ export function saveTeamRole(token: string, input: RoleInput, roleId?: string): 
 }
 
 export async function deleteTeamRole(token: string, roleId: string): Promise<void> {
-  await send(token, 'DELETE', `/admin/team/roles/${id(roleId)}`)
+  await send(token, 'POST', `/admin/team/roles/${id(roleId)}/delete`)
 }
 
 // ================================================================== tasks
@@ -131,7 +131,7 @@ export function commentOnTask(token: string, taskId: string, text: string): Prom
 }
 
 export async function deleteTask(token: string, taskId: string): Promise<void> {
-  await send(token, 'DELETE', `/admin/team/tasks/${id(taskId)}`)
+  await send(token, 'POST', `/admin/team/tasks/${id(taskId)}/delete`)
 }
 
 /** Names for assignee pickers — only your own team. */

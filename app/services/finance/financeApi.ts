@@ -33,7 +33,7 @@ export const getSnapshot = (token: string, from: string, to: string) =>
   api<FinanceSnapshot>(`${BASE}/snapshot`, { token, query: { from, to }, timeoutMs: 60000 })
 
 /** Sends a command (path relative to /admin/finance). */
-export function command(token: string, method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) {
+export function command(token: string, method: 'POST' | 'PUT', path: string, body?: unknown) {
   return api<unknown>(`${BASE}${path}`, { method, token, body, timeoutMs: 30000 })
 }
 

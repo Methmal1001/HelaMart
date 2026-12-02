@@ -51,15 +51,14 @@ export interface ProductCatalogQuery {
   descending?: boolean
 }
 
-export type ProductCatalogInput = Pick<ProductCatalogItem, 'code' | 'name' | 'brand' | 'categoryId' | 'active' | 'keywords'> & {
-  imageId?: string
-}
+/** The image ID is not part of the input: the API generates it as "<Brand>_<product id>". */
+export type ProductCatalogInput = Pick<ProductCatalogItem, 'code' | 'name' | 'brand' | 'categoryId' | 'active' | 'keywords'>
 
 const ROOT = '/platform/product-catalog'
 const enc = (value: string) => encodeURIComponent(value)
 const get = <T>(token: string, path: string, query?: Record<string, string | number | boolean | undefined>) =>
   api<T>(path, { token, query })
-const send = <T>(token: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown) =>
+const send = <T>(token: string, method: 'POST' | 'PUT' | 'PATCH', path: string, body?: unknown) =>
   api<T>(path, { method, token, body })
 
 export function listProductCatalog(token: string, query: ProductCatalogQuery): Promise<ProductCatalogPage> {
@@ -83,7 +82,7 @@ export function updateProductCatalogItem(token: string, id: string, input: Produ
 }
 
 export async function deleteProductCatalogItem(token: string, id: string): Promise<void> {
-  await send<null>(token, 'DELETE', `${ROOT}/${enc(id)}`)
+  await send<null>(token, 'POST', `${ROOT}/${enc(id)}/delete`)
 }
 
 export function setProductCatalogStatus(token: string, id: string, active: boolean): Promise<ProductCatalogItem> {
@@ -94,13 +93,12 @@ export function setProductCatalogBulkStatus(token: string, ids: string[], active
   return send(token, 'POST', `${ROOT}/bulk/status`, { ids, active })
 }
 
-export function uploadProductCatalogImage(token: string, id: string, file: File, imageId?: string): Promise<ProductCatalogItem> {
+export function uploadProductCatalogImage(token: string, id: string, file: File): Promise<ProductCatalogItem> {
   const body = new FormData()
   body.append('file', file)
-  if (imageId) body.append('imageId', imageId)
   return send(token, 'POST', `${ROOT}/${enc(id)}/image`, body)
 }
 
 export async function deleteProductCatalogImage(token: string, id: string): Promise<void> {
-  await send<null>(token, 'DELETE', `${ROOT}/${enc(id)}/image`)
+  await send<null>(token, 'POST', `${ROOT}/${enc(id)}/image/delete`)
 }

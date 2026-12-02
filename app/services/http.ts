@@ -17,7 +17,7 @@ export function backendEnabled() {
 }
 
 export interface ApiOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH'
   /** Sent as JSON, or as multipart form data when it is a FormData (image uploads). */
   body?: unknown
   /** Access token for protected endpoints (`Authorization: Bearer …`). */

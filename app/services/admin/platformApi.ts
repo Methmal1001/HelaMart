@@ -108,7 +108,7 @@ export async function startManagingTenant(token: string, tenantId: string): Prom
 
 /** Leave "manage supermarket" mode and return to HelaMart control. */
 export async function stopManagingTenant(token: string): Promise<void> {
-  await send(token, 'DELETE', '/admin/platform/manage')
+  await send(token, 'POST', '/admin/platform/manage/delete')
 }
 
 /** Sample data now lives in the database; the API explains how to re-create it. */

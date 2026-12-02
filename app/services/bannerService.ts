@@ -32,7 +32,7 @@ export function setBannerStatus(token: string, bannerId: string, status: Platfor
 }
 
 export async function deleteBanner(token: string, bannerId: string): Promise<void> {
-  await send(token, 'DELETE', `/admin/platform/banners/${id(bannerId)}`)
+  await send(token, 'POST', `/admin/platform/banners/${id(bannerId)}/delete`)
 }
 
 /** A supermarket's running offers, to feature one on a banner. */

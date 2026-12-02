@@ -66,7 +66,7 @@ export function mySessions(accessToken: string): Promise<AdminSessionInfo[]> {
 }
 
 export async function revokeMySession(accessToken: string, sessionId: string) {
-  await api<void>(`/admin/auth/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE', token: accessToken })
+  await api<void>(`/admin/auth/sessions/${encodeURIComponent(sessionId)}/delete`, { method: 'POST', token: accessToken })
 }
 
 // ------------------------------------------------------------------ session policy (read synchronously by timers and forms)

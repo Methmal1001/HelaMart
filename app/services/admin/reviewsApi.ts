@@ -32,5 +32,5 @@ export function replyToReview(token: string, reviewId: string, text: string): Pr
 }
 
 export function removeReviewReply(token: string, reviewId: string): Promise<AdminReview> {
-  return send(token, 'DELETE', `/admin/store/reviews/${id(reviewId)}/reply`)
+  return send(token, 'POST', `/admin/store/reviews/${id(reviewId)}/reply/delete`)
 }

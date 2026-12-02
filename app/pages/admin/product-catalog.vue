@@ -214,6 +214,10 @@ const form = reactive({
   active: true,
   categoryId: '',
 })
+/** Same rule as the API (ProductCatalogService.ImageIdFor): letters, digits and hyphens from the brand, then "_" and the product id. */
+const brandSlug = (brand: string) => brand.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'Brand'
+/** New product: a preview of the ID the API will generate; existing product: its saved ID. */
+const imageIdPreview = computed(() => (editing.value === 'new' ? `${brandSlug(form.brand.trim())}_<system id>` : form.imageId))
 const formError = ref('')
 const imageFile = ref<File | null>(null)
 const removeImageRequested = ref(false)
@@ -302,7 +306,6 @@ function catalogInput(): ProductCatalogInput | null {
     active: form.active,
     keywords: form.keywords.split(',').map((keyword) => keyword.trim()).filter(Boolean),
   }
-  if (editing.value === 'new' && form.imageId.trim()) input.imageId = form.imageId.trim()
   return input
 }
 
@@ -314,7 +317,6 @@ async function save() {
   formError.value = ''
   try {
     const creating = current === 'new'
-    const uploadImageId = creating ? form.imageId.trim() || undefined : undefined
     let saved = creating
       ? await auth.call((token) => createProductCatalogItem(token, input))
       : await auth.call((token) => updateProductCatalogItem(token, current.id, input))
@@ -330,7 +332,6 @@ async function save() {
         token,
         saved.id,
         imageFile.value!,
-        uploadImageId,
       ))
       replaceCurrentItem(saved)
     } else if (removeImageRequested.value && (saved.image?.url || saved.image?.thumbnailUrl)) {
@@ -551,8 +552,8 @@ async function remove(item: ProductCatalogItem) {
           </div>
           <label class="block">
             <span class="mb-1 block text-xs font-semibold text-ink">Image ID</span>
-            <input v-model="form.imageId" class="field" :disabled="editing !== 'new'" placeholder="Assigned by the catalog API">
-            <span v-if="editing !== 'new'" class="mt-1 block text-[0.68rem] text-muted">Image ID is managed by the catalog service.</span>
+            <input :value="imageIdPreview" class="field font-mono" readonly disabled aria-describedby="image-id-hint">
+            <span id="image-id-hint" class="mt-1 block text-[0.68rem] text-muted">{{ editing === 'new' ? 'Generated when you add the product: Brand_<system id>. It can’t be edited.' : 'Set when the product was created; it doesn’t change if the brand changes.' }}</span>
           </label>
           <label class="block">
             <span class="mb-1 block text-xs font-semibold text-ink">Category <span aria-hidden="true">*</span></span>

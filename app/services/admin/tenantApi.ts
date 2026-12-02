@@ -141,7 +141,7 @@ export function setBranchProduct(token: string, productId: string, branchId: str
 
 /** Remove a product for good. */
 export async function deleteProduct(token: string, productId: string): Promise<void> {
-  await send(token, 'DELETE', `/admin/store/products/${id(productId)}`)
+  await send(token, 'POST', `/admin/store/products/${id(productId)}/delete`)
 }
 
 /**
@@ -258,7 +258,7 @@ export function setOfferSchedule(token: string, offerId: string, action: 'publis
 }
 
 export async function deleteOffer(token: string, offerId: string): Promise<void> {
-  await send(token, 'DELETE', `/admin/store/offers/${id(offerId)}`)
+  await send(token, 'POST', `/admin/store/offers/${id(offerId)}/delete`)
 }
 
 /** The chain's products, for picking what an offer applies to (no stock or prices needed). */

@@ -101,7 +101,7 @@ export function saveWorkflow(token: string, stages: StageInput[], branchId: stri
 
 /** The branch goes back to the chain default. */
 export function resetBranchWorkflow(token: string, branchId: string): Promise<void> {
-  return backendEnabled() ? api('/admin/store/workflow', { method: 'DELETE', query: { branch: branchId }, token }) : desk.resetBranchWorkflow(token, branchId)
+  return backendEnabled() ? api('/admin/store/workflow/delete', { method: 'POST', query: { branch: branchId }, token }) : desk.resetBranchWorkflow(token, branchId)
 }
 
 export type { DeskOfficer, DeskOrder, DeskView, OrderSlip, StageAction, StageInput, WorkflowView } from './orderDeskApi'

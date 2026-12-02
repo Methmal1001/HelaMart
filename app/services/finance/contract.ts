@@ -133,7 +133,7 @@ export const FINANCE_ENDPOINTS = {
   teamGrant: 'POST /team/members', // { staffId, role, title, permissions[] }
   teamUpdate: 'PUT /team/members/:id', // { role, permissions[] }
   teamStatus: 'POST /team/members/:id/status', // { status: 'active' | 'suspended' }
-  teamRemove: 'DELETE /team/members/:id',
+  teamRemove: 'POST /team/members/:id/delete', // soft delete: the member row is kept with IsActive = 0
   // refunds & chargebacks
   refundDecision: 'POST /refunds/:id/decision', // { approve, reason? }
   refundComplete: 'POST /refunds/:id/complete',
@@ -156,7 +156,7 @@ export const FINANCE_ENDPOINTS = {
   journalSubmit: 'POST /journals/:id/submit',
   journalDecision: 'POST /journals/:id/decision', // { approve, reason? }
   journalReverse: 'POST /journals/:id/reverse',
-  journalDelete: 'DELETE /journals/:id', // drafts only
+  journalDelete: 'POST /journals/:id/delete', // drafts only; soft delete (IsActive = 0)
   accountCreate: 'POST /accounts', // { code, name, type, parent }
   accountStatus: 'PUT /accounts/:code/status', // { status }
   // bank & cash

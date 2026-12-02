@@ -121,7 +121,7 @@ export function useFinance() {
   /** Reload the live figures from the API. */
   const refresh = () => load(true)
   /** Live mode: send a command, then reload the server's figures (on error: say so and reload). */
-  function remote(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) {
+  function remote(method: 'POST' | 'PUT', path: string, body?: unknown) {
     if (mode.value !== 'api' || quiet) return
     syncing.value++
     void auth
@@ -407,7 +407,7 @@ export function useFinance() {
     if (i < 0) return
     d.journals.splice(i, 1)
     audit('Deleted draft journal', 'General Ledger', id, 'Draft', '—')
-    remote('DELETE', `/journals/${enc(id)}`)
+    remote('POST', `/journals/${enc(id)}/delete`)
     touch()
   }
 
